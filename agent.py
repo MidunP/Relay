@@ -6,6 +6,7 @@ import uuid
 from collections import defaultdict
 
 import addressing
+import semantic
 import signals
 from policies import allowed, greeting, policy
 from scheduling import preferred_delivery, proposal, schedule_tokens
@@ -34,7 +35,8 @@ def train(rows):
 class IntentIndex:
     """Exact cosine search via postings for the query's distinct character trigrams."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, router=None):
+        self.router = router
         postings = defaultdict(list)
         self.entries = []
         self.zero = (0, "", "en")
@@ -81,6 +83,8 @@ def predict(t, model):
 
 
 phrases = {
+    "confirm_return": "Should I return this shipment to the sender?|Kya yeh parcel sender ko wapas bhejein?|क्या यह पार्सल भेजने वाले को वापस कर दें?|இந்தப் பார்சலை அனுப்பியவருக்குத் திருப்பி அனுப்பலாமா?",
+    "confirm_payment": "Switch from cash to a prepaid payment link?|Cash ki jagah payment link bhejein?|नकद की जगह ऑनलाइन भुगतान लिंक भेजें?|பணத்திற்கு பதிலாக ஆன்லைன் கட்டண இணைப்பு அனுப்பலாமா?",
     "need_pin": "What is the six-digit delivery PIN code?|6 digit delivery PIN code bhejiye.|कृपया छह अंकों का डिलीवरी पिनकोड भेजें।|ஆறு இலக்க அஞ்சல் குறியீட்டை அனுப்பவும்.",
     "need_landmark": "What landmark is nearby? For example, a shop or school.|Paas mein kaunsa landmark hai, jaise dukaan ya school?|पास की कोई निशानी बताइए, जैसे दुकान या स्कूल।|அருகிலுள்ள கடை அல்லது பள்ளி போன்ற அடையாளத்தைச் சொல்லவும்.",
     "clarify": "Which delivery change would you like? Please send one request at a time.|Kya badalna hai? Ek baar mein ek request bhejiye.|क्या बदलना है? एक बार में एक अनुरोध भेजें।|என்ன மாற்றம் வேண்டும்? ஒவ்வொரு கோரிக்கையாக அனுப்பவும்.",
@@ -211,6 +215,7 @@ def turn(c, t, model, api):
         api(a, d)
         acknowledge(c, a)
 
+    c.pop("inference", None)
     if c["state"] == "blocked":
         return
     if signals.opts_out(s):
@@ -281,6 +286,8 @@ def turn(c, t, model, api):
         r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b"
     ):
         return handoff(c, "Verify which change the customer wants to cancel")
+    elif signals.SETTLED_PAYMENT.search(s):
+        return handoff(c, "Verify prior payment before requesting money")
     elif signals.conflicts(s, scheduling) or (
         addressing.HINT.search(s)
         and (signals.PAYMENT.search(s) or signals.REFUSAL.search(s))
@@ -290,6 +297,13 @@ def turn(c, t, model, api):
         c["fields"].clear()
         c["topic"] = "clarify"
         return reply(say(c, "clarify"))
+    elif (
+        has(
+            r"\b(?:dobara|dubara|phir se) (?:bhej|deliver|aa)|एक बार फिर|दोबारा डिलीवरी|மீண்டும் அனுப்ப"
+        )
+        and not scheduling
+    ):
+        a = "reattempt"
     elif signals.REFUSAL.search(s):
         a = "rto"
     elif signals.PAYMENT.search(s):
@@ -315,6 +329,35 @@ def turn(c, t, model, api):
         a = "address_update"
     elif score < 0.55 or a in ["rto", "opt_out", "prepaid"]:
         a = "redirect"
+    if a == "redirect" and not has("cricket|match|score|मैच|மேட்ச்"):
+        router = getattr(model, "router", None)
+        if router and semantic.eligible(clean):
+            try:
+                suggestion = router.predict(clean)
+                if suggestion is not None:
+                    label = semantic.accept(suggestion, s)
+                    # Store only model metadata, not embeddings or message text.
+                    c["inference"] = dict(
+                        label=suggestion.label,
+                        score=round(suggestion.score, 3),
+                        margin=round(suggestion.margin, 3),
+                        accepted=bool(label),
+                    )
+                    if label == "human":
+                        return handoff(c, "Customer asked for staff assistance")
+                    if label == "clarify":
+                        c["topic"] = "clarify"
+                        return reply(say(c, "clarify"))
+                    if label:
+                        a = label
+            except (RuntimeError, ValueError, OSError):
+                log(c, "system", "Semantic model unavailable · used local rules")
+        if a == "redirect":
+            c["unclear"] = c.get("unclear", 0) + 1
+            if c["unclear"] >= 3:
+                return handoff(c, "Repeated unclear messages")
+    if a != "redirect":
+        c["unclear"] = 0
     c["action"] = a
     if a == "close_politely":
         c["state"] = "closed"
@@ -353,6 +396,6 @@ def turn(c, t, model, api):
             if a == "prepaid"
             else {"reason": "Customer confirmed refusal"}
         )
-        label = say(c, a)
+        label = say(c, "confirm_payment" if a == "prepaid" else "confirm_return")
     c["pending"] = [a, d]
     reply(label + " — " + say(c, "ask"))

@@ -4,7 +4,7 @@
 </style><main><header><b>↗ Relay · Delivery support</b><small>Dellivery · English / Hinglish / हिन्दी / தமிழ்</small></header><section></section><footer>Send STOP to opt out</footer><form><input required maxlength="1500" placeholder="Message" aria-label="Message"><button>Send</button></form></main>
 <script>
 let feed=document.querySelector('section'),input=document.querySelector('input'),btn=document.querySelector('button'),last=0
-async function refresh(){let r=await fetch(location.pathname+'/feed');if(!r.ok)return
+async function refresh(){let r=await fetch(location.pathname+'/feed');if(r.status===404){input.disabled=btn.disabled=true;document.querySelector('footer').textContent='This conversation has expired. Use the latest delivery link.';return}if(!r.ok)return
 let rows=await r.json();if(rows.length<=last)return
 for(let [ts,w,t] of rows.slice(last)){let p=document.createElement('p');p.className=w;p.textContent=t;feed.append(p)}
 last=rows.length;feed.scrollTop=feed.scrollHeight}

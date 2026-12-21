@@ -32,7 +32,7 @@ def opts_out(text):
 def wants_human(text):
     return bool(
         re.search(
-            r"\b(?:real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
+            r"\b(?:staff (?:member|se)|staff ko|real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
             r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
             text,
         )
@@ -66,6 +66,10 @@ REFUSAL = re.compile(
 
 
 # A payment method mentioned in a question is not necessarily a request to use it.
+SETTLED_PAYMENT = re.compile(
+    r"\b(?:transferred|settled|sent (?:the |my )?(?:amount|funds|money)|already (?:paid|deposited)|debited|charged|paid in full|payment went through|payment (?:was )?successful|paise bhej diye|payment ho (?:gaya|gya)|bhar diya)\b"
+    r"|भुगतान हो|हो चुका|हो चुकी|भर दिए|भेज दि|जमा कर|पैसे कट|செலுத்திய|செலுத்திவிட்ட|அனுப்பிவிட்ட|செலுத்தினேன்|கட்டிவிட்ட"
+)
 PAYMENT_OBJECTION = re.compile(
     r"\b(?:check|browse|when|why|where|who|track(?:ing)?|trace|status|store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only|charged|deducted|debited|completed|done|successful|failed|received)\b"
     r"|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna"
@@ -91,7 +95,7 @@ def conflicts(text, scheduled):
         text,
     ):
         return True
-    if payment and PAYMENT_OBJECTION.search(text):
+    if payment and (PAYMENT_OBJECTION.search(text) or SETTLED_PAYMENT.search(text)):
         return True
     if refusal and RETURN_OBJECTION.search(text):
         return True

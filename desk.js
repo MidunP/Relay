@@ -42,7 +42,7 @@ function metrics(m){
 }
 function queue(data,chosen){
   page=data.page;
-  $('mode').textContent=data.simulation?'Local simulation':'TMS sandbox';
+  $('mode').textContent=(data.simulation?'Local simulation':'TMS sandbox')+(data.semantic_enabled?' · Semantic AI':'');
   $('new').hidden=!data.simulation;
   $('count').textContent=data.total;
   $('pages').textContent='Page '+page+' of '+data.pages;
@@ -67,12 +67,28 @@ function evidence(c){
     ['Write status',c.retry?'Retry pending':c.pending?'Awaiting confirmation · '+actions[c.pending]:
        c.events.some(e=>e[1]==='system'&&e[2].startsWith('Acknowledged'))?(c.live?'TMS acknowledged':'Simulated acknowledgement'):'No acknowledgement']
   ]) facts.append(node('dt',label),node('dd',value));
+  if(c.incident?.attempt)facts.append(node('dt','Delivery attempt'),node('dd',String(c.incident.attempt)));
+  if(c.inference){
+    const label=c.inference.accepted?c.inference.label.replaceAll('_',' '):'No clear match';
+    facts.append(node('dt','Local language model'),node('dd',label+' · similarity '+c.inference.score.toFixed(2)));
+  }
   $('facts').replaceChildren(facts);
   const events=c.events.filter(e=>e[1]==='system').reverse().map(([ts,,text])=>{
     const el=node('div',reasons[text]||text.replaceAll('_',' '),'event');
     el.append(node('time',stamp(ts)));
     return el;
   });
+  for(const prior of [...(c.previous_attempts||[])].reverse()){
+    const archive=node('details');
+    const title='Earlier attempt '+(prior.incident.attempt||'')+' · '+(prior.unverified?'Verify write':states[prior.state]);
+    archive.append(node('summary',title));
+    for(const [ts,who,text] of prior.events){
+      const entry=node('div',who+' · '+text,'event');
+      entry.append(node('time',stamp(ts)));
+      archive.append(entry);
+    }
+    events.push(archive);
+  }
   $('history').replaceChildren(...events);
 }
 function conversation(c){

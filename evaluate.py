@@ -14,10 +14,10 @@ MODEL_FILE = Path(__file__).with_name("model.json")
 WRITES = {"reattempt", "address_update", "prepaid", "rto", "opt_out"}
 
 
-def replay(row, model):
+def replay(row, model, router=None):
     turns = row["customer_turns"]
     first = sorted(agent.features(turns[0])) if turns else []
-    subset = agent.IntentIndex(v for v in model if v[0] != first)
+    subset = agent.IntentIndex((v for v in model if v[0] != first), router=router)
     c = agent.start(
         dict(
             awb="TEST",

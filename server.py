@@ -16,12 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 
+import attempts
 import queue_store
+import semantic
 from agent import IntentIndex, acknowledge, log, say, start, tick, today, turn
 from policies import allowed, policy
 from tms import open_events, request
 
-model = IntentIndex(json.loads(Path("model.json").read_text()))
+model = IntentIndex(json.loads(Path("model.json").read_text()), router=semantic.load())
 key = os.getenv("TMS_KEY", "")
 password = os.getenv("OPS_PASSWORD", "")
 enabled = os.getenv("ENABLE_EVAL") == "1"
@@ -31,6 +33,9 @@ db.execute(
     "create table if not exists chats(id primary key, scope, awb, data, unique(scope,awb))"
 )
 db.execute("create table if not exists optouts(contact primary key)")
+db.execute("""CREATE TABLE IF NOT EXISTS previous_attempts(
+    id TEXT PRIMARY KEY, scope TEXT NOT NULL, awb TEXT NOT NULL, data TEXT NOT NULL)""")
+db.execute("CREATE INDEX IF NOT EXISTS previous_by_awb ON previous_attempts(scope,awb)")
 queue_store.setup(db)
 lock = threading.RLock()
 locks = collections.defaultdict(threading.RLock)
@@ -107,43 +112,116 @@ def read(where="1", args=()):
         ]
 
 
-def create(e, k, *, evaluation=False):
+def previous_attempts(c):
     with lock:
-        sc = scope(k)
-        secrets[sc] = k
-        found = read("scope=? and awb=?", (sc, e["awb"]))
-        if found:
-            c = found[0]
-            if evaluation and not c.get("evaluation"):
-                c["evaluation"] = True
-                save(c)
-            return c
-        c = start(e)
-        c.update(
-            scope=sc, live=bool(k), evaluation=evaluation, chat_token=uuid.uuid4().hex
+        rows = db.execute(
+            "SELECT data FROM previous_attempts WHERE scope=? AND awb=? ORDER BY rowid",
+            (c["scope"], c["awb"]),
         )
-        c["contact"] = contact_id(e, k)
-        if (
-            c["contact"]
-            and db.execute(
-                "select 1 from optouts where contact=?", (c["contact"],)
-            ).fetchone()
-        ):
-            c["events"] = [event for event in c["events"] if event[1] == "system"]
-            suppress(c)
-        save(c)
-        return c
+        return [json.loads(data) for (data,) in rows]
+
+
+def create(e, k, *, evaluation=False):
+    sc = scope(k)
+    awb = e["awb"]
+    meta = attempts.identity(e)
+    # Never wait for an in-flight customer action while holding the database lock.
+    with locks[(sc, awb)]:
+        existing = read("scope=? and awb=?", (sc, awb))
+        guard = (
+            conversation_lock(existing[0]["id"])
+            if existing
+            else locks[contact_id(e, k) or (sc, awb)]
+        )
+        with guard, lock:
+            secrets[sc] = k
+            prior = read("id=?", (existing[0]["id"],))[0] if existing else None
+            if prior and (
+                prior["state"] == "blocked"
+                or not prior.get("incident")
+                or not attempts.newer(prior["incident"], meta)
+            ):
+                changed = False
+                if evaluation and not prior.get("evaluation"):
+                    prior["evaluation"] = True
+                    changed = True
+                if not prior.get("incident"):
+                    prior["incident"] = meta
+                    changed = True
+                if changed:
+                    save(prior)
+                return prior
+            c = start(e)
+            c.update(
+                scope=sc,
+                live=bool(k),
+                evaluation=evaluation,
+                chat_token=uuid.uuid4().hex,
+                incident=meta,
+                contact=contact_id(e, k),
+            )
+            if (
+                c["contact"]
+                and db.execute(
+                    "SELECT 1 FROM optouts WHERE contact=?", (c["contact"],)
+                ).fetchone()
+            ):
+                c["events"] = [ev for ev in c["events"] if ev[1] == "system"]
+                suppress(c)
+            if not prior:
+                save(c)
+                return c
+            # A new NDR invalidates every old link, proposal and retry. Retain
+            # history for operators without leaking the old chat to the new user.
+            if c["state"] != "blocked" and (
+                prior.get("retry")
+                or prior["state"] in {"review", "human", "ops", "payment_pending"}
+                or (prior.get("contact") and prior["contact"] != c.get("contact"))
+            ):
+                c["events"] = c["events"][:1]
+                c["state"] = "ops"
+                log(
+                    c,
+                    "system",
+                    "New failure · verify previous attempt before contacting customer",
+                )
+            log(c, "system", "New delivery failure · prior conversation archived")
+            with db:
+                history = {
+                    **public(prior),
+                    "incident": prior["incident"],
+                    "unverified": bool(prior.get("retry")),
+                }
+                db.execute(
+                    "INSERT INTO previous_attempts VALUES(?,?,?,?)",
+                    (prior["id"], sc, awb, json.dumps(history)),
+                )
+                db.execute("DELETE FROM queue WHERE id=?", (prior["id"],))
+                db.execute("DELETE FROM chats WHERE id=?", (prior["id"],))
+                store_record(c)
+            return c
 
 
 def evaluation_start(k, awb):
-    # A restarted evaluator can reattach its key even if the NDR already closed.
-    existing = read("scope=? and awb=?", (scope(k), awb))
+    sc = scope(k)
+    existing = read("scope=? and awb=?", (sc, awb))
     if existing and existing[0].get("evaluation"):
         with lock:
-            secrets[scope(k)] = k
-        return existing[0]
-    event = next(e for e in request(k, "ndr?awb=" + awb)["data"] if e["awb"] == awb)
-    return create(event, k, evaluation=True)
+            restored = sc not in secrets
+            secrets[sc] = k
+        current = existing[0]
+        if (
+            current["state"] == "blocked"
+            or current.get("retry")
+            or (restored and current["state"] == "review")
+        ):
+            return current
+    matches = [e for e in request(k, "ndr?awb=" + awb)["data"] if e["awb"] == awb]
+    if not matches:
+        if existing and existing[0].get("evaluation"):
+            return existing[0]
+        raise ValueError("NDR not found")
+    return create(max(matches, key=attempts.rank), k, evaluation=True)
 
 
 def adapter(c):
@@ -184,39 +262,49 @@ def adapter(c):
 
 
 def recover(cid):
+    # The timer may have selected a record that was archived in the meantime.
+    try:
+        guard = conversation_lock(cid)
+    except IndexError:
+        return
+    with guard:
+        rows = read("id=?", (cid,))
+        if rows:
+            _recover_current(rows[0])
+
+
+def _recover_current(c):
     # Replay the persisted, confirmed body with the original idempotency key.
-    with conversation_lock(cid):
-        c = read("id=?", (cid,))[0]
-        retry = c.get("retry")
-        if not retry or c["scope"] not in secrets or time.time() < retry["due"]:
-            return
-        if not allowed(c, c["action"]):
-            log(c, "system", "Policy changed · reconcile manually")
-            c.pop("retry")
-            save(c)
-            return
-        if (
-            c["action"] == "reattempt"
-            and dt.date.fromisoformat(c["payload"]["date"]) < today()
-        ):
-            log(c, "system", "Expired booking · reconcile manually")
-            c.pop("retry")
-            save(c)
-            return
-        retry["attempts"] += 1
-        retry["due"] = time.time() + 120 * retry["attempts"]
-        try:
-            adapter(c)(c["action"], c["payload"])
-        except HTTPError:
-            c.pop("retry", None)
-            log(c, "system", "Rejected by TMS · reconcile manually")
-        except Exception:
-            if retry["attempts"] >= 3:
-                c.pop("retry")
-                log(c, "system", "Retries exhausted · reconcile manually")
-        else:
-            acknowledge(c, c["action"])
+    retry = c.get("retry")
+    if not retry or c["scope"] not in secrets or time.time() < retry["due"]:
+        return
+    if not allowed(c, c["action"]):
+        log(c, "system", "Policy changed · reconcile manually")
+        c.pop("retry")
         save(c)
+        return
+    if (
+        c["action"] == "reattempt"
+        and dt.date.fromisoformat(c["payload"]["date"]) < today()
+    ):
+        log(c, "system", "Expired booking · reconcile manually")
+        c.pop("retry")
+        save(c)
+        return
+    retry["attempts"] += 1
+    retry["due"] = time.time() + 120 * retry["attempts"]
+    try:
+        adapter(c)(c["action"], c["payload"])
+    except HTTPError:
+        c.pop("retry", None)
+        log(c, "system", "Rejected by TMS · reconcile manually")
+    except Exception:
+        if retry["attempts"] >= 3:
+            c.pop("retry")
+            log(c, "system", "Retries exhausted · reconcile manually")
+    else:
+        acknowledge(c, c["action"])
+    save(c)
 
 
 def recovery_worker():
@@ -263,7 +351,9 @@ def desk(query):
         result = queue_store.page(
             db, scope(key), term, state, int(args.get("page", ["1"])[0])
         )
-    return dict(simulation=not bool(key), **result)
+    return dict(
+        simulation=not bool(key), semantic_enabled=model.router is not None, **result
+    )
 
 
 def public(c):
@@ -278,6 +368,9 @@ def public(c):
 def detail_view(c):
     info = public(c)
     info.update(
+        inference=c.get("inference"),
+        incident=c.get("incident"),
+        previous_attempts=previous_attempts(c),
         policy=policy(c),
         chat=c.get("chat_token"),
         retry=bool(c.get("retry")),

@@ -1,6 +1,8 @@
 *
 !Dockerfile
 !server.py
+!semantic.py
+!attempts.py
 !queue_store.py
 !addressing.py
 !signals.py
