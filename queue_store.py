@@ -27,9 +27,9 @@ def setup(db):
         db.execute(
             "CREATE INDEX IF NOT EXISTS contact_idx ON chats(json_extract(data,'$.contact'))"
         )
-        # Only backfill a database created before the read model was introduced.
+        # Backfill missing rows and pre-analytics summaries on upgrade.
         for (data,) in db.execute(
-            "SELECT data FROM chats WHERE NOT EXISTS (SELECT 1 FROM queue WHERE queue.id=chats.id) ORDER BY chats.rowid"
+            "SELECT data FROM chats WHERE NOT EXISTS (SELECT 1 FROM queue WHERE queue.id=chats.id AND json_extract(summary,'$.opened') IS NOT NULL) ORDER BY chats.rowid"
         ):
             update(db, json.loads(data))
 
@@ -54,6 +54,8 @@ def update(db, c):
         for k in ("id", "awb", "brand", "state", "reason", "action", "live", "lang")
         if k in c
     }
+    summary["updated"] = events[-1][0]
+    summary["opened"] = started
     reminder = (
         started + (3600 if c.get("reminded") else 1800)
         if c["state"] == "waiting"

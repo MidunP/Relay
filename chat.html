@@ -1,14 +1,683 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Relay • Delivery support</title>
-<style>
-*{box-sizing:border-box}body{margin:auto;max-width:520px;background:#e7ebe7;font:16px/1.5 system-ui;color:#18362e}main{display:flex;flex-direction:column;height:100dvh;background:#f4efe6}header{padding:18px;background:#16574c;color:white}small{display:block;font-size:12px}section{flex:1;overflow:auto;padding:18px}p{padding:10px 14px;border-radius:3px 17px 17px;background:white;width:fit-content;max-width:86%;overflow-wrap:anywhere;box-shadow:0 1px 2px #0001}.customer{background:#d5fbc7;margin-left:auto;border-radius:17px 3px 17px 17px}form{display:flex;padding:12px;gap:10px}input,button{border:none;border-radius:24px;padding:13px;font:inherit}input{flex:1;min-width:0}button{background:#16574c;color:white}footer{text-align:center;font-size:12px;padding:8px}
-</style><main><header><b>↗ Relay · Delivery support</b><small>Dellivery · English / Hinglish / हिन्दी / தமிழ்</small></header><section></section><footer>Send STOP to opt out</footer><form><input required maxlength="1500" placeholder="Message" aria-label="Message"><button>Send</button></form></main>
-<script>
-let feed=document.querySelector('section'),input=document.querySelector('input'),btn=document.querySelector('button'),last=0
-async function refresh(){let r=await fetch(location.pathname+'/feed');if(r.status===404){input.disabled=btn.disabled=true;document.querySelector('footer').textContent='This conversation has expired. Use the latest delivery link.';return}if(!r.ok)return
-let rows=await r.json();if(rows.length<=last)return
-for(let [ts,w,t] of rows.slice(last)){let p=document.createElement('p');p.className=w;p.textContent=t;feed.append(p)}
-last=rows.length;feed.scrollTop=feed.scrollHeight}
-document.querySelector('form').onsubmit=async e=>{e.preventDefault();btn.disabled=true
-try{let r=await fetch(location.pathname+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:input.value})});if(r.ok)input.value='';else document.querySelector('footer').textContent='Could not confirm. Please check with support.';await refresh()}finally{btn.disabled=false}}
-refresh();setInterval(refresh,3000)
-</script></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Relay · Delivery support</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: radial-gradient(ellipse at 20% 5%, #dedfff, transparent 60%), #eef1fb;
+        font:
+          15px/1.5 "Segoe UI Variable Text",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: #1a213b;
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+      }
+      main {
+        width: min(100%, 520px);
+        height: min(920px, 94dvh);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #fff;
+        border-radius: 24px;
+        box-shadow:
+          0 32px 100px #24316b20,
+          0 2px 7px #24316b0c;
+      }
+      header,
+      .package,
+      .logo,
+      button,
+      .heading,
+      form,
+      #tools,
+      .row,
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        padding: 17px 21px;
+        background: #141b33;
+        color: white;
+        padding-top: max(17px, env(safe-area-inset-top));
+      }
+      .logo {
+        justify-content: center;
+        background: #ffffff11;
+        border: 1px solid #ffffff21;
+        border-radius: 13px;
+        width: 43px;
+        height: 43px;
+      }
+      header b {
+        font-size: 19px;
+        letter-spacing: -0.5px;
+      }
+      small,
+      time,
+      footer {
+        display: block;
+        color: #67708a;
+        font-size: 12px;
+      }
+      header small {
+        color: #d1d6eb;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        border: none;
+        background: none;
+      }
+      button {
+        cursor: pointer;
+        justify-content: center;
+        font-weight: 600;
+        border-radius: 12px;
+        padding: 10px 13px;
+        font-size: 14px;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button:focus-visible {
+        outline: 3px solid #a0a0ff;
+      }
+      header button {
+        margin-left: auto;
+        border-radius: 50%;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        background: #ffffff0c;
+      }
+      .package {
+        padding: 13px 20px;
+        border-bottom: 1px solid #e3e7f1;
+        gap: 13px;
+      }
+      .package div {
+        min-width: 0;
+      }
+      .package b {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .package svg {
+        flex-shrink: 0;
+      }
+      #state {
+        margin-left: auto;
+        background: #eff0ff;
+        color: #484abf;
+        border-radius: 20px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: center;
+        max-width: 45%;
+      }
+      #state.done {
+        background: #dff7ed;
+        color: #087558;
+      }
+      section {
+        flex: 1;
+        overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #d4d7e9 transparent;
+        background-color: #f5f6fc;
+        background-image: radial-gradient(#e5e8f5 0.85px, transparent 0.95px);
+        background-size: 16px 16px;
+        padding: 19px 18px 8px;
+      }
+      .day {
+        background: #e9ebf5;
+        width: fit-content;
+        margin: 0 auto 17px;
+        border-radius: 20px;
+        padding: 3px 11px;
+        font-size: 11.5px;
+      }
+      .row {
+        align-items: flex-start;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .row > div {
+        max-width: 83%;
+        min-width: 0;
+      }
+      .row svg {
+        width: 29px;
+        height: 29px;
+        padding: 5px;
+        background: #e5e5ff;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .row b {
+        font-size: 12px;
+        color: #514fc5;
+        display: block;
+        margin-bottom: 4px;
+      }
+      p {
+        margin: 0;
+        border-radius: 4px 17px 17px;
+        background: white;
+        padding: 11px 14px;
+        border: 1px solid #e6e8f2;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+        box-shadow: 0 2px 3px #17203905;
+      }
+      time {
+        font-size: 11px;
+        margin-top: 4px;
+        padding-inline: 3px;
+      }
+      .customer {
+        justify-content: flex-end;
+      }
+      .customer p {
+        color: white;
+        background: #5454d9;
+        border-radius: 17px 4px 17px 17px;
+        border-color: #5454d9;
+      }
+      .customer time {
+        text-align: right;
+      }
+      #tools,
+      .options {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #tools:not(:empty) {
+        padding: 14px 16px 0;
+      }
+      #tools button,
+      .options button {
+        color: #494ac7;
+        background: white;
+        border: 1px solid #d7d9f8;
+        border-radius: 22px;
+        font-size: 13px;
+      }
+      #tools button:first-child,
+      .options button[aria-pressed="true"],
+      form button,
+      .primary {
+        background: #5354d9;
+        color: #fff;
+        border-color: #5354d9;
+      }
+      #tools button:hover,
+      .options button:hover,
+      button:hover {
+        filter: brightness(0.93);
+      }
+      form {
+        margin: 14px 16px 0;
+        border: 1px solid #dce0ec;
+        border-radius: 25px;
+        padding: 5px 6px 5px 16px;
+      }
+      form:focus-within {
+        border-color: #8989ed;
+        box-shadow: 0 0 0 3px #5856df12;
+      }
+      input {
+        min-width: 0;
+        flex: 1;
+        outline: none;
+        font-size: 16px;
+      }
+      form button {
+        width: 39px;
+        height: 39px;
+        border-radius: 50%;
+        padding: 0;
+      }
+      footer {
+        text-align: center;
+        padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+      }
+      #notice {
+        color: #884214;
+        font-size: 13px;
+        text-align: center;
+        background: #fff5e5;
+      }
+      #notice:not(:empty) {
+        padding: 9px;
+      }
+      dialog {
+        border: 0;
+        border-radius: 21px;
+        padding: 22px;
+        width: min(410px, 94%);
+        color: inherit;
+      }
+      dialog::backdrop {
+        background: #141a3666;
+        backdrop-filter: blur(4px);
+      }
+      .heading {
+        justify-content: space-between;
+        font-size: 19px;
+        font-weight: 650;
+        margin-bottom: 12px;
+      }
+      .heading button {
+        background: #f2f3fa;
+        font-size: 20px;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+      }
+      .options {
+        margin: 10px 0 20px;
+      }
+      .primary {
+        width: 100%;
+      }
+      @media (max-width: 550px), (max-height: 680px) {
+        main {
+          height: 100dvh;
+          border-radius: 0;
+        }
+        header {
+          padding-inline: 16px;
+        }
+        .package {
+          padding: 11px 15px;
+        }
+        section {
+          padding-inline: 13px;
+        }
+      }
+      @media (max-height: 560px) {
+        .package,
+        footer {
+          display: none;
+        }
+        header {
+          padding: 7px 15px;
+        }
+        .logo {
+          height: 38px;
+          width: 38px;
+        }
+        form {
+          margin: 8px;
+        }
+        .row {
+          margin-bottom: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <svg width="31" height="30" viewBox="0 0 34 32" aria-hidden="true">
+            <path d="M1 6h16l7 10-7 10H1l7-10z" fill="#8489ff" />
+            <path d="M12 6h10l8 10-8 10H12l8-10z" fill="white" />
+          </svg>
+        </div>
+        <div><b>Relay</b><small id="support">Delivery support</small></div>
+        <button id="about" aria-label="Chat information">
+          <svg
+            width="22"
+            height="22"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v6m0-10v2" />
+          </svg>
+        </button>
+      </header>
+      <div class="package" hidden>
+        <svg width="51" height="48" viewBox="0 0 54 50" aria-hidden="true">
+          <ellipse cx="27" cy="43" rx="25" ry="5" fill="#eeeeff" />
+          <path fill="#d7d7ff" d="M5 12 27 2l22 10-22 11z" />
+          <path fill="#9c9cf2" d="M5 12l22 11v24L5 35z" />
+          <path fill="#6363d6" d="M27 23l22-11v23L27 47z" />
+          <path fill="#8082e8" d="m13 8 7-3 22 10-7 4z" />
+          <path fill="#4142a7" d="m35 19 7-4v9l-7 4z" />
+          <path fill="white" d="m9 24 11 6v7L9 31z" />
+          <path d="m11 27 7 4m-7-2 4 2" stroke="#6567bf" />
+        </svg>
+        <div><b id="brand"></b><small id="awb"></small></div>
+        <span id="state"></span>
+      </div>
+      <section role="log" aria-label="Messages"></section>
+      <div id="notice" role="status"></div>
+      <div id="tools"></div>
+      <form hidden>
+        <input
+          required
+          maxlength="1500"
+          placeholder="Message"
+          aria-label="Message"
+          autocomplete="off"
+        /><button type="submit" aria-label="Send">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-linejoin="round"
+            stroke-width="2"
+          >
+            <path d="M3 10 21 3l-7 18-3-8zM11 13 21 3" />
+          </svg>
+        </button>
+      </form>
+      <footer>Connecting…</footer>
+    </main>
+    <dialog id="sheet">
+      <div class="heading"><span id="title"></span><button aria-label="Close" id="close">×</button></div>
+      <div id="content"></div>
+    </dialog>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const feed = document.querySelector("section"),
+        form = document.querySelector("form"),
+        input = form.querySelector("input"),
+        footer = document.querySelector("footer");
+      function make(tag, text = "", cls = "") {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        el.className = cls;
+        return el;
+      }
+      let revision,
+        lang = "en",
+        version = "",
+        busy = false,
+        expired = false,
+        reading = false;
+      const t = (en, hg, hi, ta) => ({ en, hinglish: hg, hi, ta })[lang] || en;
+      const locale = () => t("en-GB", "en-GB", "hi-IN", "ta-IN");
+      const tz = { timeZone: "Asia/Kolkata" };
+      const dayLabel = (date) =>
+        date.toLocaleDateString(locale(), { ...tz, weekday: "short", day: "numeric", month: "short" });
+      const dateTitle = () =>
+        t("Choose delivery time", "Delivery time chunein", "समय चुनें", "நேரம் தேர்வு");
+      function action(parent, label, fn) {
+        const btn = make("button", label);
+        btn.onclick = fn;
+        parent.append(btn);
+        return btn;
+      }
+      function openSheet(title) {
+        $("title").textContent = title;
+        $("content").replaceChildren();
+        $("sheet").showModal();
+      }
+      $("close").onclick = () => $("sheet").close();
+      $("about").onclick = () => {
+        openSheet($("support").textContent);
+        $("content").append(
+          "English · Hinglish · हिन्दी · தமிழ்",
+          make("br"),
+          make("br"),
+          t(
+            "Keep this chat link private. Anyone with the link can reply.",
+            "Chat link private rakhein.",
+            "लिंक निजी रखें।",
+            "இணைப்பைத் தனிப்பட்டதாக வைத்திருங்கள்।",
+          ),
+          make("br"),
+          footer.textContent,
+        );
+      };
+      function schedule() {
+        openSheet(dateTitle());
+        const days = make("div", "", "options"),
+          slots = make("div", "", "options");
+        $("content").append(days, slots);
+        const next = action(
+          $("content"),
+          t("Request this time", "Request bhejein", "अनुरोध भेजें", "கோரிக்கை அனுப்பு"),
+          () => {
+            $("sheet").close();
+            send(date + " " + slot);
+          },
+        );
+        next.disabled = true;
+        next.className = "primary";
+        let date, slot;
+        function select(group, btn) {
+          for (const item of group.children) item.setAttribute("aria-pressed", item === btn);
+          next.disabled = !(date && slot);
+        }
+        const today = new Date().toLocaleDateString("sv-SE", tz);
+        for (let i = 0; i <= 3; i++) {
+          const d = new Date(Date.parse(today) + 86400000 * i);
+          if (!d.getUTCDay()) continue;
+          const btn = action(days, dayLabel(d), () => {
+            date = d.toISOString().slice(0, 10);
+            select(days, btn);
+          });
+        }
+        for (const name of t(
+          "Morning Afternoon Evening",
+          "Subah Dopahar Shaam",
+          "सुबह दोपहर शाम",
+          "காலை மதியம் மாலை",
+        ).split(" ")) {
+          const btn = action(slots, name, () => {
+            slot = name;
+            select(slots, btn);
+          });
+        }
+      }
+      function render(c) {
+        revision = c.revision;
+        lang = c.lang;
+        document.documentElement.lang = locale();
+        const active = ["waiting", "active"].includes(c.state);
+        const closed = ["resolved", "blocked", "closed", "payment_pending"].includes(c.state);
+        $("support").textContent =
+          t("Delivery support", "Delivery help", "डिलीवरी सहायता", "டெலிவரி உதவி") +
+          (c.live ? "" : " · Demo");
+        $("brand").textContent = c.brand;
+        $("awb").textContent = "AWB " + c.awb;
+        document.querySelector(".package").hidden = false;
+        $("state").className = c.state === "resolved" ? "done" : "";
+        $("state").textContent =
+          {
+            resolved: t("Updated", "Updated", "अपडेट हो गया", "புதுப்பிக்கப்பட்டது"),
+            blocked: t("Opted out", "Opted out", "बंद", "நிறுத்தப்பட்டது"),
+            closed: t("Closed", "Closed", "बंद", "முடிந்தது"),
+            payment_pending: t("Payment pending", "Payment baaki", "भुगतान बाकी", "பணம் நிலுவை"),
+          }[c.state] ||
+          (c.pending
+            ? t("Confirm details", "Confirm karein", "पुष्टि करें", "உறுதி செய்யவும்")
+            : active
+              ? t("Action needed", "Reply karein", "जवाब दें", "பதில் தேவை")
+              : t("In review", "Review mein", "समीक्षा जारी", "பரிசீலனையில்"));
+        const messages = [];
+        let prev = "";
+        for (const [ts, who, raw] of c.messages) {
+          const date = new Date(ts * 1000),
+            day = dayLabel(date);
+          if (day !== prev) {
+            messages.push(make("small", day, "day"));
+            prev = day;
+          }
+          const row = make("div", "", "row " + who),
+            body = make("div");
+          if (who !== "customer") {
+            const logo = document.querySelector(".logo svg").cloneNode(true);
+            logo.lastElementChild.setAttribute("fill", "#5153d2");
+            row.append(logo);
+            body.append(make("b", who === "agent" ? "Relay AI" : $("support").textContent));
+          }
+          const prefix = c.brand + " · " + c.awb + " ";
+          let text = who === "agent" && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+          if (who === "agent")
+            text = text.replace(
+              /^(\d{4}-\d\d-\d\d) (\S+) — /,
+              (_, iso, slot) => dayLabel(new Date(iso)) + " · " + slot + "\n",
+            );
+          body.append(
+            make("p", text),
+            make(
+              "time",
+              date.toLocaleTimeString("en-GB", { ...tz, hour: "2-digit", minute: "2-digit" }),
+            ),
+          );
+          row.append(body);
+          messages.push(row);
+        }
+        feed.replaceChildren(...messages);
+        const tools = $("tools");
+        tools.replaceChildren();
+        const yes = () => send(t("Yes", "Haan", "हाँ", "ஆம்"));
+        if (active && c.pending) {
+          action(tools, t("Yes, confirm", "Haan, confirm", "हाँ, पुष्टि करें", "ஆம், உறுதி"), yes);
+          action(tools, t("Change details", "Badalna hai", "बदलें", "மாற்று"), () =>
+            send(t("No", "Nahi", "नहीं", "இல்லை")),
+          );
+        } else if (active && c.topic === "reattempt") action(tools, dateTitle(), schedule);
+        else if (active && c.topic === "prepaid")
+          action(tools, t("Pay online", "Online payment", "ऑनलाइन भुगतान", "ஆன்லைன் கட்டணம்"), yes);
+        else if (active && c.topic === "rto")
+          action(tools, t("Request return", "Wapas bhejein", "वापसी", "திருப்பி அனுப்பு"), yes);
+        form.hidden = closed;
+        input.placeholder = t(
+          "Type a message…",
+          "Message likhein…",
+          "संदेश लिखें…",
+          "செய்தி எழுதுங்கள்…",
+        );
+        footer.textContent = closed
+          ? $("state").textContent
+          : t(
+              "Send STOP to opt out",
+              "Band karne ke liye STOP bhejein",
+              "बंद करने के लिए STOP भेजें",
+              "நிறுத்த STOP அனுப்பவும்",
+            );
+        if (closed && c.state !== "blocked") action(tools, "STOP", () => send("STOP"));
+        feed.scrollTop = feed.scrollHeight;
+      }
+      let generation = 0;
+      async function refresh() {
+        const n = ++generation;
+        reading = true;
+        try {
+          const r = await fetch(location.pathname + "/feed?view=chat", { cache: "no-store" });
+          if (n !== generation) return;
+          if (r.status === 404) {
+            expired = true;
+            form.hidden = true;
+            $("tools").replaceChildren();
+            $("sheet").close();
+            feed.replaceChildren();
+            $("notice").textContent = "";
+            footer.textContent = "Chat expired. Use your latest delivery link.";
+            return;
+          }
+          if (!r.ok) throw Error();
+          const c = await r.json();
+          if (n !== generation) return;
+          const key = JSON.stringify(c);
+          if (version && revision !== c.revision && !busy && input.value.trim()) {
+            $("notice").textContent = "Conversation updated. Please review your draft before sending.";
+          }
+          if (version !== key) {
+            $("sheet").close();
+            render(c);
+            version = key;
+          }
+          if ($("notice").dataset.offline) {
+            $("notice").textContent = "";
+            delete $("notice").dataset.offline;
+          }
+          $("tools").inert = false;
+        } catch {
+          if (n === generation) {
+            $("notice").dataset.offline = "1";
+            $("notice").textContent = "Connection lost. Reconnecting…";
+            $("tools").inert = true;
+          }
+        } finally {
+          if (n === generation) reading = false;
+        }
+      }
+      async function send(text) {
+        if (!text.trim() || busy || expired) return;
+        busy = true;
+        generation++;
+        form.inert = true;
+        $("tools").inert = true;
+        $("notice").textContent = t("Sending…", "Bhej rahe hain…", "भेज रहे हैं…", "அனுப்புகிறது…");
+        try {
+          const r = await fetch(location.pathname + "/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, revision }),
+          });
+          if (r.status === 409) {
+            $("notice").textContent = "Conversation changed. Review the latest message before replying.";
+            return;
+          }
+          if (!r.ok) throw Error();
+          if (input.value === text) input.value = "";
+          $("notice").textContent = "";
+        } catch {
+          $("notice").textContent = "Could not confirm. Check the chat before retrying.";
+        } finally {
+          await refresh();
+          busy = false;
+          form.inert = false;
+        }
+      }
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        send(input.value);
+      };
+      refresh();
+      setInterval(() => {
+        if (!busy && !reading && !expired && !document.hidden) refresh();
+      }, 3000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && !busy && !expired) refresh();
+      });
+    </script>
+  </body>
+</html>

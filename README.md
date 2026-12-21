@@ -2,6 +2,9 @@
 
 Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
 
+[Rescue desk preview](previews/rescue-desk.png) · [Mobile customer preview](previews/customer-chat.png)
+
+
 [Offline multilingual AI](docs/semantic.md) · [Unfamiliar wording and performance](docs/generalization.md) · [Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
 
 ## Run locally
@@ -10,7 +13,7 @@ Use Python 3.11+ from this folder. No packages or API keys required.
 
     python server.py
 
-Open http://127.0.0.1:8080 in a browser. The default six synthetic shipments use simulated writes. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New demo case to repeat a scenario without deleting history.
+Open http://127.0.0.1:8080 in a browser. A fresh demo database starts with 50 synthetic shipments across six scenarios. Timestamps and writes are simulated. Existing databases keep their conversations. Select Analytics for status and failure breakdowns, trend definitions and cost per provisional rescue. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New demo case to repeat a scenario without deleting history.
 
 ## Configuration and access
 
@@ -56,7 +59,7 @@ Codex implemented and tested additional date parsing, correction handling, retry
 | RTO_CONFIRMED | Resolved return, excluded from rescues |
 | CUSTOMER_OPTED_OUT | Opt-out flag true, zero replies to STOP and subsequent message |
 
-A 2,000-event in-memory import produced 40 queue pages. The last page was about 8 KB before transport headers. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
+A 2,000-event in-memory import produced 40 queue pages. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
 
 The desk cost calculator divides operator-entered pilot spend by acknowledged address corrections and bookings. Use carrier data and a control group for actual incremental delivery cost.
 

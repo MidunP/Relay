@@ -19,6 +19,7 @@ from urllib.error import HTTPError
 import attempts
 import queue_store
 import semantic
+import signals
 from agent import IntentIndex, acknowledge, log, say, start, tick, today, turn
 from policies import allowed, policy
 from tms import open_events, request
@@ -342,6 +343,59 @@ def timer():
                         save(c)
 
 
+_stats = {}
+
+
+def dashboard_stats(tenant):
+    """Summarize real records by opening time, independent of queue filters."""
+    revision = db.total_changes
+    if _stats.get("key") == (tenant, revision):
+        return _stats["result"]
+    import statistics
+
+    records = [
+        (json.loads(data), minutes, rescued, contacted)
+        for data, minutes, rescued, contacted in db.execute(
+            "SELECT summary,minutes,rescued,contacted FROM queue WHERE scope=?",
+            (tenant,),
+        )
+    ]
+    starts = [r[0]["opened"] for r in records if "opened" in r[0]]
+    start, end = (min(starts), max(starts)) if starts else (0, 0)
+    buckets = [[] for _ in range(12)]
+    states = collections.Counter()
+    reasons = collections.Counter()
+    for item, minutes, rescued, contacted in records:
+        states[item["state"]] += 1
+        reasons[item["reason"]] += 1
+        if "opened" in item:
+            idx = min(11, int(12 * (item["opened"] - start) / max(1, end - start)))
+            buckets[idx].append((minutes, rescued, contacted))
+    series = []
+    for group in buckets:
+        resolved = [v for v, _, _ in group if v is not None]
+        contacts = sum(t[2] for t in group)
+        series.append(
+            [
+                contacts,
+                len(resolved),
+                round(100 * sum(t[1] for t in group) / contacts, 1)
+                if contacts
+                else None,
+                round(statistics.median(resolved), 1) if resolved else None,
+            ]
+        )
+    result = dict(
+        states=states,
+        reasons=reasons,
+        series=series if len(starts) == len(records) and end - start >= 60 else [],
+        start=start,
+        end=end,
+    )
+    _stats.update(key=(tenant, revision), result=result)
+    return result
+
+
 def desk(query):
     # Keep transcripts out of the queue. Compute totals over the entire tenant.
     args = url.parse_qs(query)
@@ -351,6 +405,7 @@ def desk(query):
         result = queue_store.page(
             db, scope(key), term, state, int(args.get("page", ["1"])[0])
         )
+        result["analytics"] = dashboard_stats(scope(key))
     return dict(
         simulation=not bool(key), semantic_enabled=model.router is not None, **result
     )
@@ -365,9 +420,15 @@ def public(c):
     }
 
 
+def view_revision(c):
+    """Tie browser actions to the transcript shown before the click."""
+    return f"{len(c['events'])}-{c['events'][-1][0]}"
+
+
 def detail_view(c):
     info = public(c)
     info.update(
+        revision=view_revision(c),
         inference=c.get("inference"),
         incident=c.get("incident"),
         previous_attempts=previous_attempts(c),
@@ -401,6 +462,70 @@ def demo_case(scenario, awb=None):
         ),
         "",
     )
+
+
+def seed_demo():
+    """Fresh simulation only. Exercise the real agent with synthetic customer replies."""
+    now = time.time()
+    target = today() + dt.timedelta(days=1)
+    if target.weekday() == 6:
+        target += dt.timedelta(days=1)
+    opening = (
+        "Tomorrow evening works for me."
+        if (target - today()).days == 1
+        else "Monday evening works for me."
+    )
+    for i, scenario in enumerate(DEMO_CASES):
+        c = demo_case(scenario, "DEMO100" + str(i))
+        if i == 0:
+            turn(c, opening, model, adapter(c))
+        if i == 2:
+            turn(c, "agent please", model, adapter(c))
+        if i == 3:
+            turn(c, "Please return it", model, adapter(c))
+            turn(c, "Yes", model, adapter(c))
+        if i == 4:
+            turn(c, "Kal shaam?", model, adapter(c))
+        for j, event in enumerate(c["events"]):
+            event[0] = now - 60 * (i + 3) + j * 18
+        save(c)
+    n = 0
+    for bucket, count in enumerate((1, 3, 2, 5, 3, 4, 6, 3, 5, 4, 6, 2)):
+        for j in range(count):
+            n += 1
+            name = [
+                "missed",
+                "address",
+                "return",
+                "later",
+                "missed",
+                "address",
+                "payment",
+            ][n % 7]
+            c = demo_case(name, "DEMO" + str(1100 + n))
+            messages = {
+                "missed": [str(target) + " afternoon", "Yes"],
+                "address": ["Flat 8, Lake Road, near Metro Gate, 400001", "हाँ"],
+                "return": ["Please return it", "Yes"],
+                "later": [
+                    "Kal subah" if (target - today()).days == 1 else "Monday morning",
+                    "Haan",
+                ],
+                "payment": ["UPI link", "ஆம்"],
+            }[name]
+            if n % 9 == 0:
+                messages = ["agent please"]
+            for text in messages:
+                turn(c, text, model, adapter(c))
+            finish = now - 60 * (360 - 30 * bucket - j * 2)
+            duration = 60 * (4 + (n * 7) % 17)
+            for idx, event in enumerate(c["events"]):
+                event[0] = (
+                    finish
+                    - duration
+                    + duration * max(0, idx - 1) / max(1, len(c["events"]) - 2)
+                )
+            save(c)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -450,9 +575,23 @@ class Handler(BaseHTTPRequestHandler):
                 if not post and not route:
                     return self.send(Path("chat.html").read_bytes(), html=True)
                 if not post and route == "/feed":
-                    return self.send(
-                        [e for e in records[0]["events"] if e[1] != "system"]
-                    )
+                    c = records[0]
+                    messages = [e for e in c["events"] if e[1] != "system"]
+                    if url.urlsplit(self.path).query == "view=chat":
+                        return self.send(
+                            dict(
+                                messages=messages,
+                                revision=view_revision(c),
+                                brand=c["brand"],
+                                awb=c["awb"],
+                                lang=c["lang"],
+                                state=c["state"],
+                                live=c["live"],
+                                topic=c["topic"],
+                                pending=c["pending"][0] if c.get("pending") else None,
+                            )
+                        )
+                    return self.send(messages)
                 if not post or route != "/messages":
                     return self.send({}, 404)
                 path = "/api/conversations/" + cid + "/messages"
@@ -535,6 +674,16 @@ class Handler(BaseHTTPRequestHandler):
                         or (not ev and c["scope"] != scope(key))
                     ):
                         return self.send({}, 403)
+                    if chat and chat[1] != c.get("chat_token"):
+                        return self.send({}, 404)
+                    if not ev and "revision" in b and b["revision"] != view_revision(c):
+                        # A second tab changed the proposal. Only opt-out bypasses the check.
+                        if not (
+                            op == "messages"
+                            and isinstance(b.get("text"), str)
+                            and signals.opts_out(signals.normalize(b["text"]).lower())
+                        ):
+                            return self.send({}, 409)
                     n = len(c["events"])
                     if op == "takeover" and c["state"] in ["waiting", "active", "ops"]:
                         c["state"] = "human"
@@ -609,9 +758,8 @@ if __name__ == "__main__":
             save(record)
     if key:
         threading.Thread(target=poll, daemon=True).start()
-    else:
-        for i, scenario in enumerate(DEMO_CASES):
-            demo_case(scenario, "DEMO100" + str(i))
+    elif not read("scope=?", (scope(key),)):
+        seed_demo()
     threading.Thread(target=recovery_worker, daemon=True).start()
     threading.Thread(target=timer, daemon=True).start()
     ThreadingHTTPServer(

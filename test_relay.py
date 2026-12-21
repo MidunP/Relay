@@ -377,3 +377,29 @@ class Channels(unittest.TestCase):
             )
         ex.exception.close()
         self.assertEqual(ex.exception.code, 403)
+
+    def test_browser_revision_protects_proposals_and_allows_stop(self):
+        c = s.demo_case("missed")
+        path = "/chat/" + c["chat_token"]
+
+        def view():
+            with u.urlopen(self.root + path + "/feed?view=chat") as r:
+                return json.load(r)
+
+        first = view()
+        self.assertNotIn("policy", first)
+        self.assertTrue(all(w != "system" for _, w, _ in first["messages"]))
+        self.post(
+            path + "/messages",
+            {"text": "Please return it", "revision": first["revision"]},
+        )
+        self.assertEqual(view()["pending"], "rto")
+        with self.assertRaises(err.HTTPError) as ex:
+            self.post(
+                path + "/messages", {"text": "Yes", "revision": first["revision"]}
+            )
+        ex.exception.close()
+        self.assertEqual(ex.exception.code, 409)
+        self.assertEqual(view()["pending"], "rto")
+        self.post(path + "/messages", {"text": "STOP", "revision": first["revision"]})
+        self.assertEqual(view()["state"], "blocked")

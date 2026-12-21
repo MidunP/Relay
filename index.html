@@ -1,49 +1,212 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Relay · Rescue desk</title>
-<link rel="stylesheet" href="/desk.css">
-<script src="/desk.js" defer></script>
-</head>
-<body>
-<header><div class="wrap line">
-<div class="logo"><svg width="33" height="33" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#bbef99"/><path d="M7 21L20 8M11 8H20V17M14 24L25 13" stroke="#163c35" stroke-width="3.3" fill="none"/></svg>Relay</div>
-<span class="division">Delivery operations</span><span id="mode"></span>
-</div></header>
-<main class="wrap">
-<div class="line heading"><div><h1>Rescue desk</h1><small id="sync" role="status">Connecting…</small></div>
-<button id="new" class="primary" hidden>＋ New demo case</button></div>
-<div id="notice" role="alert"></div>
-<section id="metrics" aria-label="Pilot metrics"></section>
-<details><summary>Metric definitions &amp; cost calculator</summary>
-<p>Contacted counts opening messages. Resolved counts acknowledged bookings, address changes and returns. Provisional rescues include bookings and address changes only. Carrier scans are needed to verify delivery. Median time runs from opening to acknowledgement.</p>
-<label>Pilot spend ₹ <input type="number" id="spend" min="0" step="0.01" placeholder="Enter amount"></label> <b id="cost"></b></details>
-<div id="layout">
-<aside class="card">
-<div class="pad"><div class="line"><h2>Shipment queue</h2><span id="count"></span></div>
-<div class="line controls"><input type="search" id="query" placeholder="AWB or brand" aria-label="Search shipments"><select id="filter" aria-label="Status"><option value="">All states</option></select></div></div>
-<div id="queue"></div>
-<div class="line paging"><button id="prev" aria-label="Previous page">←</button><small id="pages"></small><button id="next" aria-label="Next page">→</button></div>
-</aside>
-<article class="card" hidden>
-<div class="pad"><div class="line"><h2 id="title"></h2><button id="take">Take over</button></div><small id="reason"></small></div>
-<div id="feed" role="log" aria-label="Conversation"></div>
-<div class="pad bottom">
-<a id="link" target="_blank" rel="noreferrer">Open customer chat ↗</a>
-<div id="tools"></div>
-<form id="compose" class="line"><input id="msg" placeholder="Reply as customer…" aria-label="Customer simulation" required maxlength="1500" autocomplete="off"><button class="primary">Send ↗</button></form>
-</div>
-</article>
-<div class="card evidence" hidden>
-<div class="pad"><h2>Shipment details</h2><div id="facts"></div></div>
-<div class="pad"><h2>Activity</h2><div id="history"></div></div>
-</div>
-</div>
-</main>
-<dialog id="dialog"><form id="create"><h2>New demo case</h2><p>Choose a scenario to open a fresh conversation. Writes are simulated.</p>
-<select id="scenario" aria-label="Scenario">
-<option value="missed">Missed delivery · English</option><option value="address">Address issue · Hindi</option><option value="payment">Payment link · Tamil</option><option value="return">Refused order · English</option><option value="later">Future delivery · Hinglish</option><option value="policy">Restricted prepaid · Demo Essentials</option>
-</select><div class="line"><button type="button" id="cancel">Cancel</button><button class="primary">Start conversation</button></div></form></dialog>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Relay · Delivery operations</title>
+    <link rel="stylesheet" href="/desk.css" />
+    <script src="/desk.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="logo">
+          <svg width="34" height="32" viewBox="0 0 34 32" fill="none" aria-hidden="true">
+            <path d="M1 6h16l7 10-7 10H1l7-10z" fill="#8489ff" />
+            <path d="M12 6h10l8 10-8 10H12l8-10z" fill="#fff" /></svg
+          >Relay
+        </div>
+        <nav>
+          <button class="selected" id="deskTab" data-icon="grid">Rescue desk</button
+          ><button id="analytics" data-icon="chart">Analytics</button>
+        </nav>
+        <div class="right">
+          <button id="mode" aria-label="Connection details"><i></i><span>Connecting</span></button
+          ><span class="sep"></span
+          ><button
+            id="help"
+            aria-label="Help and shortcuts"
+            title="Help and shortcuts"
+            data-icon="help"
+          ></button
+          ><span class="avatar">OP</span>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="line heading">
+        <div class="headingText">
+          <h1>Delivery rescue</h1>
+          <span class="live"><i></i>Live</span>
+        </div>
+        <div class="line">
+          <button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
+            <span id="sync" role="status">Syncing</span>
+          </button>
+          <button id="new" class="primary" data-icon="plus" hidden>New demo case</button>
+        </div>
+      </div>
+      <div id="notice" role="alert"></div>
+      <section id="metrics" aria-label="Pilot metrics"></section>
+      <div id="layout">
+        <aside>
+          <div class="pad">
+            <div class="line">
+              <h2>Shipment queue</h2>
+              <span id="count"></span
+              ><button
+                id="filterbtn"
+                data-icon="filter"
+                aria-label="Filter by status"
+                title="Filter by status"
+                aria-expanded="false"
+              ></button>
+            </div>
+            <div class="controls">
+              <label class="search"
+                ><span data-icon="search"></span
+                ><input
+                  type="search"
+                  id="query"
+                  placeholder="Search AWB or brand"
+                  aria-label="Search shipments"
+                /><kbd>/</kbd></label
+              >
+              <div id="filters" hidden>
+                <select id="filter" aria-label="Status">
+                  <option value="">All statuses</option></select
+                ><button id="clear">Reset</button>
+              </div>
+            </div>
+          </div>
+          <div id="queue"></div>
+          <div class="line paging">
+            <button id="prev" data-icon="left" aria-label="Previous page"></button
+            ><small id="pages"></small
+            ><button id="next" data-icon="right" aria-label="Next page"></button>
+          </div>
+        </aside>
+        <article hidden>
+          <div class="pad chathead">
+            <button id="back" aria-label="Back to queue" data-icon="left"></button>
+            <div class="chatTitle">
+              <h2 id="title"></h2>
+              <small id="reason"></small>
+            </div>
+            <button id="info" data-icon="info" aria-label="Shipment details"></button>
+            <a
+              id="link"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open customer chat"
+              title="Open customer chat"
+              data-icon="external"
+            ></a>
+            <button id="take" data-icon="user">Take over</button>
+          </div>
+          <div id="feed" role="log" aria-label="Conversation"></div>
+          <div class="pad bottom">
+            <div class="line" id="role"></div>
+            <div id="tools"></div>
+            <form id="compose" class="line">
+              <input
+                id="msg"
+                placeholder="Type a customer reply…"
+                aria-label="Customer simulation"
+                required
+                maxlength="1500"
+                autocomplete="off"
+              /><button class="primary" data-icon="send" aria-label="Send reply"></button>
+            </form>
+          </div>
+        </article>
+        <div class="evidence" hidden>
+          <div class="pad">
+            <div class="line">
+              <h2>Shipment details</h2>
+              <button id="closeInfo" aria-label="Close details" data-icon="x"></button>
+            </div>
+            <div id="facts"></div>
+          </div>
+          <div class="pad activity">
+            <h2>Activity timeline</h2>
+            <div id="history"></div>
+          </div>
+        </div>
+        <div hidden id="empty">
+          <div data-icon="package"></div>
+          <h2>No matching conversations</h2>
+          <p>Try a different AWB, brand or shipment status.</p>
+          <button id="reset" class="outline">Clear filters</button>
+        </div>
+      </div>
+    </main>
+    <dialog id="dialog">
+      <form id="create">
+        <h2>New demo case</h2>
+        <p>Open a fresh shipment with simulated TMS updates.</p>
+        <label
+          >Delivery scenario<select id="scenario">
+            <option value="missed">Missed delivery · English</option>
+            <option value="address">Address issue · Hindi</option>
+            <option value="payment">Payment link · Tamil</option>
+            <option value="return">Refused order · English</option>
+            <option value="later">Future delivery · Hinglish</option>
+            <option value="policy">Restricted prepaid · Demo Essentials</option>
+          </select></label
+        >
+        <div class="line">
+          <button type="button" id="cancel" class="outline">Cancel</button
+          ><button class="primary">Start conversation</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="report">
+      <div class="line">
+        <h2>Rescue analytics</h2>
+        <button class="dismiss" data-icon="x" aria-label="Close analytics"></button>
+      </div>
+      <p id="period"></p>
+      <div id="breakdown"></div>
+      <h3>Cost per provisional rescue</h3>
+      <div class="calculator">
+        <label
+          >Total pilot spend (₹)<input
+            type="number"
+            id="spend"
+            min="0"
+            step="0.01"
+            placeholder="Enter amount" /></label
+        ><b id="cost"></b>
+      </div>
+      <details>
+        <summary>How the metrics work</summary>
+        <p>
+          Contacted counts opening messages. Resolved includes acknowledged bookings, address changes and
+          returns. Rescue rate counts only bookings and address changes divided by contacts. Carrier
+          scans must verify delivery. Median time runs from opening to acknowledgement. Charts group
+          current attempts into 12 equal periods by opening time.
+        </p>
+      </details>
+    </dialog>
+    <dialog id="guide">
+      <div class="line">
+        <h2>Desk guide</h2>
+        <button class="dismiss" data-icon="x" aria-label="Close guide"></button>
+      </div>
+      <p id="environment"></p>
+      <h3>Customer view</h3>
+      <p>
+        Use the arrow beside Take over to open the private chat. Anyone with that link can reply as the
+        customer.
+      </p>
+      <h3>Take over</h3>
+      <p>Pause the agent and send approved replies from the desk. STOP still opts out immediately.</p>
+      <h3>Keyboard shortcuts</h3>
+      <p>
+        Press <kbd>/</kbd> to search. Use <kbd>↑</kbd> and <kbd>↓</kbd> on a shipment to move through the
+        queue.
+      </p>
+    </dialog>
+  </body>
+</html>
