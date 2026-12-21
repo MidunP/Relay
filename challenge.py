@@ -97,13 +97,16 @@ CASES = {
 DAY = dt.date(2027, 2, 1)
 
 
-def check(lang, target, line, model):
+def check(lang, target, line, model, *, blind=False):
     turns = line.split("|")
     reason = {
         "addr": "ADDRESS_ISSUE",
         "prepaid": "COD_NOT_READY",
         "rto": "CUSTOMER_REFUSED",
     }.get(target, "CUSTOMER_NOT_REACHABLE")
+    if blind:
+        reason = "CUSTOMER_NOT_REACHABLE"
+        lang = None
     c = agent.start(
         dict(
             awb="TEST",

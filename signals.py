@@ -105,7 +105,7 @@ def conflicts(text, scheduled):
     if re.search(r"\b(?:only if|if not|if you|if i|if we|if they)\b", text):
         return True
     if re.search(
-        r"\b(?:cancellation|unless|if(?! possible)|maybe|perhaps)\b|\bor cancel\b|cancel (?:nahi|mat)|रद्द मत|ரத்து வேண்டாம்",
+        r"\b(?:cancellation|unless|if(?! (?:possible|that helps|that works|convenient)\b)|maybe|perhaps)\b|\bor cancel\b|cancel (?:nahi|mat)|रद्द मत|ரத்து வேண்டாம்",
         text,
     ):
         return True

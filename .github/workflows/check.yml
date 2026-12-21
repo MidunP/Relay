@@ -15,6 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest -v
       - run: python challenge.py
+      - run: python audit.py
       - run: node --check desk.js
   container:
     runs-on: ubuntu-latest

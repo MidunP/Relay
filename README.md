@@ -2,7 +2,7 @@
 
 Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
 
-[Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
+[Unfamiliar wording and performance](docs/generalization.md) · [Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
 
 ## Run locally
 
@@ -28,9 +28,12 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
 ## Tests
 
     python -m unittest -v
+    python challenge.py
+    python audit.py
+    python benchmark.py
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 50 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 53 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
@@ -69,4 +72,9 @@ Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The ship
 
 ## Reliability phase • AI usage and verification
 
-21 Dec — Codex wrote additional adversarial conversation cases, reproduced failures before changing the parser, hardened confirmation and consent rules, and added restart and transport tests. The offline suite runs 50 methods, including 90 new conversation cases and 336 calendar combinations. Two disposable sandbox bookings verified recovery from a deliberately lost response. See [the reliability report](docs/reliability.md) for the reproduction command, failure boundaries and limits of these results.
+21 Dec — Codex wrote additional adversarial conversation cases, reproduced failures before changing the parser, hardened confirmation and consent rules, and added restart and transport tests. That phase ran 50 methods, including 90 new conversation cases and 336 calendar combinations. Two disposable sandbox bookings verified recovery from a deliberately lost response. See [the reliability report](docs/reliability.md) for the reproduction command, failure boundaries and limits of these results.
+
+
+## Generalization and performance • AI usage
+
+21 Dec — Codex added exact trigram search, queue summaries and tests for equivalent predictions and migration. It wrote two synthetic challenges after freezing successive candidates, recorded first-run misses and incorrect writes, then used the cases for regression fixes. See [the comparison](docs/generalization.md) for the full results and limits. The current suite runs 53 unit test methods. GitHub Actions also runs the two offline challenges.

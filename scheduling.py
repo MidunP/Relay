@@ -8,19 +8,28 @@ DAYS = [
     ),
     (
         1,
-        r"\b(?:tomorrow|tmrw|tmr|tmro|kal|kall|naalai|naalaiku|naalaikku|nalai)\b|कल|நாளை",
+        r"\b(?:tomorrow|tmrw|tmr|tmro|tomrw|tomoro|tmrrw|kal|kall|naalai|naalaiku|naalaikku|nalai)\b|कल|நாளை",
     ),
     (0, r"\b(?:today|aaj|aj|indru)\b|आज|இன்று|இன்னைக்கு"),
     (3, r"in (?:3|three) days|3 din baad|(?:तीन|3) दिन बाद|(?:மூன்று|3) நாட்கள் கழித்து"),
 ]
 SLOTS = [
     r"\b(?:morning|mrng|morn|subah|subha|subeh|savera|kaalai|kalai)\b|सुबह|सवेरे|காலை",
-    r"\b(?:afternoon|after lunch|noon|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|மதிய",
+    r"\b(?:afternoon|after lunch|lunch ke baad|post lunch|noon|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|लंच के बाद|மதிய",
     r"\b(?:evening|eve|evng|sunset|dusk|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
 ]
 WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
 WEEK_NAMES = {alias: i for i, day in enumerate(WEEK) for alias in (day, day[:3])}
 WEEK_NAMES.update(tues=1, thurs=3, thur=3)
+LOCAL_DAYS = (
+    ("सोमवार", "திங்கள்", "somvar", "somwar"),
+    ("मंगलवार", "செவ்வாய்", "mangalvar", "mangalwar"),
+    ("बुधवार", "புதன்", "budhvar", "budhwar"),
+    ("गुरुवार", "गुरूवार", "வியாழ", "guruwar", "guruvar"),
+    ("शुक्रवार", "வெள்ளி", "shukravar", "shukrawar"),
+    ("शनिवार", "சனி", "shanivar", "shaniwar"),
+    ("रविवार", "ஞாயிறு", "ravivar", "raviwar"),
+)
 MONTHS = "january february march april may june july august september october november december".split()
 MONTH_NAMES = {
     alias: i for i, name in enumerate(MONTHS, 1) for alias in (name, name[:3])
@@ -57,6 +66,9 @@ ALIASES = typo_aliases()
 
 def schedule_tokens(s, now):
     days = set()
+    for i, names in enumerate(LOCAL_DAYS):
+        if any(name in s for name in names):
+            days.add(now + dt.timedelta(days=(i - now.weekday()) % 7))
     for date in re.findall(ISO, s):
         try:
             days.add(dt.date.fromisoformat(date))
