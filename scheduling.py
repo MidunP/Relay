@@ -4,7 +4,7 @@ import re
 DAYS = [
     (
         2,
-        r"\b(?:day[ -]after[ -]tomorrow|overmorrow|parso[n]?|parsu|naalai marunaal)\b|परसों?|நாளை மறுநாள்|நாளை மறுதினம்|மறுநாள்",
+        r"\b(?:day[ -]after[ -](?:tomorrow|tmrw|tmr|tmro)|overmorrow|parso[n]?|parsu|naalai marunaal)\b|परसों?|நாளை மறுநாள்|நாளை மறுதினம்|மறுநாள்",
     ),
     (
         1,
@@ -14,9 +14,9 @@ DAYS = [
     (3, r"in (?:3|three) days|3 din baad|(?:तीन|3) दिन बाद|(?:மூன்று|3) நாட்கள் கழித்து"),
 ]
 SLOTS = [
-    r"\b(?:morning|mrng|morn|subah|subha|subeh|savera|kaalai|kalai)\b|सुबह|सवेरे|காலை",
-    r"\b(?:afternoon|after lunch|lunch ke baad|post lunch|noon|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|लंच के बाद|மதிய",
-    r"\b(?:evening|eve|evng|sunset|dusk|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
+    r"\b(?:morning|first thing|before noon|mrng|morn|subah|subha|subeh|savera|savere|kaalaila|kaalai|kalai)\b|सुबह|प्रातः|सवेरे|காலை",
+    r"\b(?:afternoon|after lunch|lunch ke baad|post[ -]lunch|(?<!before )noon|dopehar|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|लंच के बाद|மதிய",
+    r"\b(?:evening|eve|evng|sunset|sundown|dusk|saayangaalam|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
 ]
 WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
 WEEK_NAMES = {alias: i for i, day in enumerate(WEEK) for alias in (day, day[:3])}
@@ -115,9 +115,10 @@ _REJECTED_TIME = re.compile(
 
 # A clock time can suggest a broad slot, never an exact courier appointment.
 _CLOCK = re.compile(
-    rf"(?P<day>{_RELATIVE_DAY}) (?:at |after |around )?"
-    r"(?P<hour>0?[1-9]|1[0-2])(?::(?P<minute>[0-5]\d))? *(?P<period>am|pm)"
-    r"(?: baje)?(?: ke baad)?(?: please)?"
+    r"(?:(?:can|could) we (?:do|shift it to|move it to) )?"
+    rf"(?P<day>{_RELATIVE_DAY}|{'|'.join(WEEK_NAMES)}) (?:at |after |around )?"
+    r"(?P<hour>0?[1-9]|1[0-2])(?::(?P<minute>[0-5]\d))? *(?P<period>[ap]\.?m)\.?"
+    r"(?: baje)?(?: ke baad)?(?: please)?\??"
 )
 
 
@@ -125,7 +126,7 @@ def clock_slot(text):
     match = _CLOCK.fullmatch(text)
     if not match:
         return text
-    hour = int(match["hour"]) % 12 + (12 if match["period"] == "pm" else 0)
+    hour = int(match["hour"]) % 12 + (12 if match["period"].startswith("p") else 0)
     if not 7 <= hour <= 21:
         return text
     minutes = hour * 60 + int(match["minute"] or 0)
@@ -164,12 +165,22 @@ def preferred_delivery(text, now):
     return text, schedule_tokens(text, now)
 
 
+# A time mentioned in a constraint is not a request for delivery.
+_UNAVAILABLE = re.compile(
+    r"\b(?:bad (?:idea|day)|on (?:a |my |the )?(?:flight|train)|at (?:the )?(?:dentist|doctor)|"
+    r"meeting|appointment|guarantee|by \d|nai (?:rah|ho)|office (?:ja|nikal)|"
+    r"not free|won't be home|will be working)\w*\b"
+    r"|बाहर रह|घर पर कोई नहीं|வெளியே இருப்ப|இருக்க மாட்ட|வேலை இருக்கு"
+)
+
+
 def proposal(c, s, now, tokens=None):
     days, slots = tokens if tokens is not None else schedule_tokens(s, now)
     s = re.sub(r"\bnahi (?:tha|thi|the)\b", "", s)
     s = re.sub(r"\bbefore i (?:go|head) out\b", "", s)
     ambiguous = (
         _REJECTED_TIME.search(s)
+        or _UNAVAILABLE.search(s)
         or len(days) > 1
         or len(slots) > 1
         or re.search(

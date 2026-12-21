@@ -103,6 +103,7 @@ phrases = {
     "reattempt": "When would you like us to try again? Choose morning, afternoon or evening within the next three days, excluding Sunday.|Kab aayein? Aaj se 3 din tak, Sunday chhodkar, subah, dopahar ya shaam.|कब आएँ? आज से तीन दिन तक, रविवार छोड़कर, सुबह, दोपहर या शाम।|எப்போது வரலாம்? இன்று முதல் மூன்று நாட்களுக்குள், ஞாயிறு தவிர, காலை, மதியம் அல்லது மாலை.",
     "ask": "Reply Yes to confirm, or tell me what to change.|Haan bolkar confirm karein ya badlav bhejein.|हाँ कहें या सुधार भेजें।|ஆம் எனச் சொல்லவும் அல்லது திருத்தம் அனுப்பவும்.",
     "done": "Confirmed. Thank you!|Ho gaya, dhanyavaad!|हो गया, धन्यवाद!|உறுதி செய்யப்பட்டது. நன்றி!",
+    "city_conflict": "That PIN appears to be in another city. Please check the PIN or ask for an operator.|PIN doosre sheher ka lagta hai. PIN check karein ya agent se baat karein.|यह पिन दूसरे शहर का लगता है। पिन जाँचें या एजेंट से बात करें।|இந்த அஞ்சல் குறியீடு வேறு நகரத்தைக் குறிக்கிறது. குறியீட்டைச் சரிபார்க்கவும் அல்லது உதவி கேட்கவும்.",
     "bad": "Please send a serviceable six-digit PIN.|Valid 6 digit PIN bhejiye.|सेवा क्षेत्र का छह अंकों का पिन भेजें।|சேவை உள்ள ஆறு இலக்க அஞ்சல் குறியீட்டை அனுப்பவும்.",
     "close_politely": "Sorry for the trouble. We’ll close this chat.|Maaf kijiye, chat band kar rahe hain.|क्षमा करें, बातचीत समाप्त कर रहे हैं।|மன்னிக்கவும், உரையாடலை முடிக்கிறோம்.",
     "no_promise": "I cannot offer discounts or refunds.|Discount ya refund nahi de sakte.|छूट या रिफंड नहीं दे सकते।|தள்ளுபடி அல்லது பணத்தைத் திருப்பித் தர முடியாது.",
@@ -299,7 +300,7 @@ def turn(c, t, model, api):
         p
         and not confirmation
         and re.fullmatch(
-            r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??)",
+            r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??|(?:ek|aik) baar (?:phir|aur) batao|कब (?:आएंगे|आयेंगे)\??|(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)",
             s,
         )
     ):
@@ -433,6 +434,9 @@ def turn(c, t, model, api):
         d, prompt = addressing.collect(c["fields"], clean, api)
         if prompt:
             return reply(say(c, prompt))
+        if addressing.city_conflict(c["city"], d["pincode"]):
+            c["fields"].pop("pincode", None)
+            return reply(say(c, "city_conflict"))
         d["city"] = c["city"]
         label = ", ".join(d[k] for k in ("line1", "landmark", "city", "pincode"))
     elif a == "reattempt":

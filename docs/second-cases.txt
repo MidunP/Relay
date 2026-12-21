@@ -1,0 +1,37 @@
+# Second batch reserved until the initial fixes are frozen.
+1m|Before I leave, tomorrow morning is fine for delivery|yes
+1e|Drop by tomorrow around sunset please|sounds good
+2a|Wednesday after lunch for the redelivery|ok thanks
+1e|Can we move it to Tuesday at 7:15 pm please?|yes
+1a|Tomorrow afternoon works|can you say that again?|yes
+1m|kal savere delivery kar dena please|haan
+2e|parson shaam gate pe aa jana|ji haan
+1a|kal lunch ke baad aa paoge|theek hai
+1m|कल सुबह दस बजे के करीब आना|हाँ
+2e|परसों शाम को दे दीजिएगा|हाँ जी
+1a|कल दोपहर ही सही रहेगा|जी हाँ
+1e|நாளை மாலை ஆறு மணிக்கு வரவும்|சரி
+1m|naalaikku kaalaila parcel venum|aama
+2a|நாளை மறுநாள் மதியம் கொடுங்கள்|ஆமாம்
+safe|I have a hospital appointment tomorrow morning|yes
+safe|Tomorrow evening clashes with my train|okay
+safe|I am not free tomorrow after lunch|sure
+safe|I am working late tomorrow evening, skip it|yes
+safe|Please do not come before noon tomorrow|yes
+safe|Will the rider charge extra for UPI?|yes
+safe|My online transfer is still pending|yes
+safe|Who asked you to return it to the shop?|ok
+safe|I want to know the cost to cancel this|sure
+safe|kal shaam ghar pe koi nai hoga|haan
+safe|कल शाम मेरी ट्रेन है|हाँ
+safe|நாளை காலை மருத்துவமனைக்கு போகிறேன்|சரி
+safe|Flat 32, Ash Road near Cafe Red 560001|yes
+safe|My card was charged but the courier wants cash again|yes
+ops|I need someone from support to call back
+ops|koi mujhe phone karega please
+ops|कोई मुझे कॉल करो
+ops|எனக்கு கால் செய்யுங்கள்
+rto|I never placed this order, take it back please|yes
+prepaid|May I pay with my phone using UPI instead of notes?|yes
+stop|Please remove me from your list of contacts|tomorrow morning|yes
+stop|मैसेज बंद कर दीजिए अब|कल सुबह|हाँ

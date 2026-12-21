@@ -35,6 +35,8 @@ def wants_human(text):
             r"\b(?:manager|supervisor|team lead|senior|staff member)\b.{0,45}\b(?:baat|phone|call|contact|speak|talk|connect)\b|"
             r"\b(?:staff (?:member|se)|staff ko|real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
             r"\b(?:can|could|would) (?:someone|you|somebody) (?:please )?call me\b|\b(?:please call me|call me back|callback please|call kar do)\b|"
+            r"\b(?:ring me|put me through|talk to (?:your |the )?(?:dispatch|support) team|executive se baat|call par baat|phone karo)\b|"
+            r"कर्मचारी से बात|मुझे (?:फोन|कॉल)|ஊழியரிடம் பேச|போன் பண்ண|"
             r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
             text,
         )
@@ -49,7 +51,7 @@ def confirmed(text):
     text = re.sub(r"[,\s]+", " ", text)
     return bool(
         re.fullmatch(
-            r"(?:yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
+            r"(?:बिल्कुल|हाँ ठीक है|haan thik hai|yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
             r"yes go ahead|yes that works|sounds good|that works|ok done|yes book it|yes please do|please confirm|i confirm|ठीक है|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
             r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
             r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|ठीक है|कर दीजिए|சரிதான்))?",
@@ -61,11 +63,15 @@ def confirmed(text):
 PAYMENT = re.compile(
     r"\b(?:pay|settle)(?:\s+(?:it|the|my|up|amount|bill|balance|this)){0,3}\s+(?:electronically|digitally)\b|"
     r"\b(?:bank|account|amount|paisa|paise|pese)\b.{0,38}\btransfer (?:karna|karni|kardu|karu|karoon|karun|kar du|kar doon)\b|"
-    r"\b(?:paytm|phonepe|gpay) (?:kar dunga|karunga|se pay karunga)\b|"
-    r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்பு"
+    r"\b(?:paytm|phonepe|gpay) (?:kar dunga|karunga|se pay karunga|se bhar dunga)\b|"
+    r"\b(?:use|via|using|with) (?:phonepe|gpay|paytm)\b|फोनपे से|"
+    r"\blink .{0,40}\bpay by card\b|"
+    r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்ப"
 )
 REFUSAL = re.compile(
     r"\b(?:cancel|rto)\b|(?:did not|didn't|never) (?:place|placed|make|made) (?:this |the |an )?order|(?:not|isn't) my (?:order|parcel)|refuse (?:this|the) (?:parcel|order)|never ordered|not ordered|didn't order|did not order|send (?:it|this) back|"
+    r"\b(?:take (?:this|the|my) (?:parcel|order) back|send (?:them|the parcel|the order) back|"
+    r"(?:order|purchase) (?:wasn't|was not) made by me|lautado|lauta do)\b|कैंसिल कर|(?:பொருள்|பார்சல்|ஆர்டர்) தேவையில்லை|"
     r"\breturn kar (?:do|dijiye)\b|"
     r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
     r"nahi chahiye|nhi chahiye|wapas|vapas|wapis|waapas|order (?:hi )?(?:nahi|nhi) kiya|"
@@ -86,15 +92,15 @@ LOCATION_ERROR = re.compile(
 )
 
 SETTLED_PAYMENT = re.compile(
-    r"\b(?:transferred|settled|sent (?:the |my )?(?:amount|funds|money)|already (?:paid|deposited)|debited|charged|paid in full|payment went through|payment (?:was )?successful|paise bhej diye|payment ho (?:gaya|gya)|bhar diya)\b"
+    r"\b(?:finished (?:the )?(?:upi |online )?payment|transferred|settled|sent (?:the |my )?(?:amount|funds|money)|already (?:paid|deposited)|debited|charged|paid in full|payment went through|payment (?:was )?successful|paise bhej diye|payment ho (?:gaya|gya)|bhar diya)\b"
     r"|भुगतान हो|हो चुका|हो चुकी|भर दिए|भेज दि|जमा कर|पैसे कट|செலுத்திய|செலுத்திவிட்ட|அனுப்பிவிட்ட|செலுத்தினேன்|கட்டிவிட்ட"
 )
 PAYMENT_OBJECTION = re.compile(
-    r"\b(?:check|browse|when|why|where|who|track(?:ing)?|trace|status|store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only|charged|deducted|debited|completed|done|successful|failed|received)\b"
-    r"|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna|karna nahi|nhi kar|karni nahi"
+    r"\b(?:fee|fees|how much|charge|cost|got (?:a |the |my )?(?:upi|payment|pay|prepaid) link|pending|check|browse|when|why|where|who|track(?:ing)?|trace|status|store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only|charged|deducted|debited|completed|done|successful|failed|received)\b"
+    r"|नकद ही|ऑनलाइन नहीं|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna|karna nahi|nhi kar|karni nahi"
 )
 RETURN_OBJECTION = re.compile(
-    r"\b(?:when|why|where|who|cost|penalty|other|previous|different|another|second|dont|avoid|without|already|mistake|accidentally|keep it|changed my mind|still want|not yet|undo|reverse|revoke|mat|matt)\b"
+    r"\b(?:can't|cannot|kyun|kyu|button|when|why|where|who|cost|penalty|other|previous|different|another|second|dont|avoid|without|already|mistake|accidentally|keep it|changed my mind|still want|not yet|undo|reverse|revoke|mat|matt)\b"
     r"|(?:mat|nahi|nhi) (?:cancel|wapas|vapas)|(?:मत|नहीं|न) (?:भेज|कर|रद्द)|रद्द (?:मत|न |नहीं)|திருப்பி அனுப்பாத|செய்யாத|ரத்து செய்ய வேண்டாம்"
 )
 UNCERTAIN = re.compile(

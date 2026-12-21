@@ -14,6 +14,30 @@ PREFIX = re.compile(
 )
 
 
+# Only known conflicts in the supplied pilot cities. This never establishes
+# serviceability, which is checked separately by the carrier.
+PILOT_PREFIXES = {
+    "hyderabad": "500",
+    "delhi": "110",
+    "new delhi": "110",
+    "bengaluru": "560",
+    "bangalore": "560",
+    "pune": "411",
+    "lucknow": "226",
+    "patna": "800",
+    "mumbai": "400",
+    "chennai": "600",
+    "coimbatore": "641",
+    "jaipur": "302",
+}
+KNOWN_PREFIXES = frozenset(PILOT_PREFIXES.values())
+
+
+def city_conflict(city, pin):
+    expected = PILOT_PREFIXES.get((city or "").strip().casefold())
+    return expected is not None and pin[:3] in KNOWN_PREFIXES and pin[:3] != expected
+
+
 def strip_intro(text):
     # Keep apartment and street abbreviations such as "St. John Road".
     parts = re.split(r"[।.]\s+", text, maxsplit=1)
