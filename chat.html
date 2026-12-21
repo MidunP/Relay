@@ -92,11 +92,11 @@
         cursor: default;
       }
       button:focus-visible {
-        outline: 3px solid #0071e3;
+        outline: 3px solid #116658;
       }
       header button {
         margin-left: auto;
-        color: #0066cc;
+        color: #116658;
         padding: 8px;
       }
       .package {
@@ -154,7 +154,7 @@
       }
       .row b {
         font-size: 12px;
-        color: #0068d5;
+        color: #116658;
         display: block;
         margin-bottom: 4px;
       }
@@ -177,9 +177,9 @@
       }
       .customer p {
         color: white;
-        background: #0068d5;
+        background: #116658;
         border-radius: 20px 20px 5px 20px;
-        border-color: #0068d5;
+        border-color: #116658;
       }
       .customer time {
         text-align: right;
@@ -194,7 +194,7 @@
       }
       #tools button,
       .options button {
-        color: #0068d5;
+        color: #116658;
         background: white;
         border: 1px solid #dcdce0;
         border-radius: 22px;
@@ -204,9 +204,9 @@
       .options button[aria-pressed="true"],
       form button,
       .primary {
-        background: #0068d5;
+        background: #116658;
         color: #fff;
-        border-color: #0068d5;
+        border-color: #116658;
       }
       #tools button:hover,
       .options button:hover,
@@ -220,8 +220,8 @@
         padding: 5px 6px 5px 16px;
       }
       form:focus-within {
-        border-color: #0068d5;
-        box-shadow: 0 0 0 3px #0071e312;
+        border-color: #116658;
+        box-shadow: 0 0 0 3px #11665812;
       }
       input {
         min-width: 0;
@@ -354,6 +354,79 @@
           margin-bottom: 9px;
         }
       }
+      header {
+        background: #153d39;
+        color: #fff;
+        border-bottom: none;
+      }
+      header small,
+      header button {
+        color: #d4e8dd;
+      }
+      .logo rect {
+        fill: #ff8654;
+      }
+      .logo path {
+        stroke: #143936;
+      }
+      .package {
+        background: #f8f5ed;
+      }
+      #state {
+        color: #815024;
+      }
+      #state.done {
+        padding: 3px 8px;
+        border-radius: 7px;
+      }
+      .row b {
+        color: #29665a;
+        font-weight: 600;
+      }
+      .row p {
+        background: #f0f2ee;
+      }
+      .customer p {
+        background: #116658;
+      }
+      .slot {
+        display: block;
+        font-weight: 650;
+        padding-bottom: 7px;
+        margin-bottom: 7px;
+        border-bottom: 1px solid #cddad4;
+        letter-spacing: -0.25px;
+      }
+      #tools button {
+        min-height: 42px;
+      }
+      #tools button:first-child {
+        padding-inline: 19px;
+      }
+      @media (max-width: 360px) {
+        .package {
+          gap: 8px;
+        }
+        .package svg {
+          width: 46px;
+        }
+      }
+      #tools .optOut:first-child {
+        background: none;
+        border: 0;
+        font-weight: 450;
+        color: #5a6160;
+        padding: 4px 10px;
+        margin: auto;
+        text-decoration: underline;
+        min-height: 36px;
+      }
+      #tools:has(.optOut) {
+        padding: 5px 0 0;
+      }
+      footer:empty {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -388,17 +461,31 @@
         </button>
       </header>
       <div class="package" hidden>
-        <svg
-          width="35"
-          height="36"
-          viewBox="0 0 36 36"
-          fill="none"
-          stroke="#363638"
-          stroke-width="1.8"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m4 11 14-7 14 7v15l-14 7-14-7zM4 11l14 7 14-7M18 18v15M11 7.5l14 7V20" />
+        <svg width="62" height="36" viewBox="-1 -2 116 62" aria-hidden="true">
+          <g id="courier">
+            <rect x="0" y="0" width="74" height="44" rx="4" fill="#ff7946" />
+            <path fill="#ffaf71" d="M77 11h18q4 0 6 4l10 16v14H77z" />
+            <path fill="#173f40" d="M82 15h12q3 0 4 3l6 10H82z" />
+            <path fill="#a1d4c6" d="M83 16h9l-8 11h-1z" />
+            <path stroke="#fff2ce" stroke-width="4" d="M105 37h6" />
+            <path stroke="#143033" stroke-width="5" d="M1 45h112" />
+            <path
+              d="M27 32V12h13a6 6 0 0 1 0 12h-6l10 9M27 18h6"
+              fill="none"
+              stroke="#fff9e9"
+              stroke-width="4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <g fill="#102c30" stroke="#102c30" stroke-width="2">
+              <circle cx="18" cy="46" r="10" />
+              <circle cx="91" cy="46" r="10" />
+            </g>
+            <g fill="#eddcbd">
+              <circle cx="18" cy="46" r="5" />
+              <circle cx="91" cy="46" r="5" />
+            </g>
+          </g>
         </svg>
         <div><b id="brand"></b><small id="awb"></small></div>
         <span id="state"></span>
@@ -574,8 +661,13 @@
               /^(\d{4}-\d\d-\d\d) (\S+) — /,
               (_, iso, slot) => dayLabel(new Date(iso)) + " · " + slot + "\n",
             );
+          const bubble = make("p", text);
+          if (who === "agent" && /^\d{4}-\d\d-\d\d \S+ — /.test(raw)) {
+            const [when, ...rest] = text.split("\n");
+            bubble.replaceChildren(make("strong", when, "slot"), rest.join("\n"));
+          }
           body.append(
-            make("p", text),
+            bubble,
             make(
               "time",
               date.toLocaleTimeString("en-GB", { ...tz, hour: "2-digit", minute: "2-digit" }),
@@ -606,14 +698,26 @@
           "செய்தி எழுதுங்கள்…",
         );
         footer.textContent = closed
-          ? $("state").textContent
+          ? c.state === "resolved"
+            ? t(
+                "Your change is confirmed.",
+                "Badlav confirm ho gaya.",
+                "बदलाव की पुष्टि हो गई।",
+                "மாற்றம் உறுதிசெய்யப்பட்டது.",
+              )
+            : ""
           : t(
               "Send STOP to opt out",
               "Band karne ke liye STOP bhejein",
               "बंद करने के लिए STOP भेजें",
               "நிறுத்த STOP அனுப்பவும்",
             );
-        if (closed && c.state !== "blocked") action(tools, "STOP", () => send("STOP"));
+        if (closed && c.state !== "blocked")
+          action(
+            tools,
+            t("STOP · Opt out", "STOP · Band karein", "STOP · बंद करें", "STOP · நிறுத்து"),
+            () => send("STOP"),
+          ).className = "optOut";
         feed.scrollTop = feed.scrollHeight;
       }
       let generation = 0;

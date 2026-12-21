@@ -12,7 +12,7 @@
       <div class="wrap bar">
         <div class="logo">
           <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="10" fill="#171719" />
+            <rect width="36" height="36" rx="10" fill="#153d39" />
             <path
               d="M8 27V9h12a6 6 0 0 1 0 12h-5l9 7M8 15h6"
               fill="none"
@@ -47,14 +47,87 @@
           <span class="live"><i></i>Live</span>
         </div>
         <div class="line">
-          <button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
+          <button id="reviewQueue" hidden></button
+          ><button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
             <span id="sync" role="status">Syncing</span>
           </button>
           <button id="new" class="primary" data-icon="plus" hidden>New case</button>
         </div>
       </div>
       <div id="notice" role="alert"></div>
-      <section id="metrics" aria-label="Pilot metrics"></section>
+      <div class="overview">
+        <section id="metrics" aria-label="Pilot metrics"></section>
+        <svg class="route" viewBox="0 0 470 150" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
+          <defs>
+            <pattern id="windows" width="10" height="10" patternUnits="userSpaceOnUse">
+              <path d="M3 2v4" stroke="#93bfb0" stroke-width="3" />
+            </pattern>
+            <g id="tree">
+              <path d="M0 0Q-3-39 6-65" stroke="#122f31" stroke-width="4" fill="none" />
+              <path
+                fill="#122f31"
+                d="M6-65q-22-17-36 4 16-7 31-1-22 0-21 25 7-15 24-22-11 13-3 28 1-18 7-27 14 8 16 21 5-15-11-26 17 1 25 10-5-21-26-15 8-10 19-13-17-3-25 12-6-15-22-15 12 6 22 19"
+              />
+            </g>
+          </defs>
+          <circle cx="329" cy="74" r="56" fill="#ffc878" />
+          <path d="M62 101Q125 33 197 71T312 80Q411 29 470 46V132H62" fill="#337269" />
+          <path
+            d="M138 110V70h18v-9h16v49h8V44h9v-8h16v9h7v54h19V63h25v42h18V80h17v19h62V51h18V33h16v61h12V61h33V42h42v85H132"
+            fill="#549487"
+          />
+          <path
+            fill="url(#windows)"
+            d="M182 50h27v51h-27zm51 17h21v30h-21zm142-29h10v49h-10zm29 30h23v27h-23z"
+          />
+          <path
+            fill="#21514c"
+            d="M70 121V95h42V79h19v43h20V89h57v27h39V95h40V76h10v-9h7v9h7V59q0-7 11-14 11 7 11 14v17h7v-9h7v9h9v26h28V83h38V63h60v71H70"
+          />
+          <path d="M317 103V87q5-12 11 0v16" fill="#efb870" />
+          <path
+            fill="#112f32"
+            d="M0 133q38-4 54-22t41 2q24-32 56 1 45-21 88 7h84q27-33 56-14 39-40 91-9v54H0"
+          />
+          <use href="#tree" transform="translate(138 123) scale(.75)" />
+          <use href="#tree" transform="translate(424 121) scale(1.22)" />
+          <use href="#tree" transform="translate(383 118) scale(.64)" />
+          <path d="M33 129h437M195 144h275" stroke="#498178" stroke-width="2" />
+          <path stroke="#fdd39d" stroke-width="2" stroke-dasharray="26 17" d="M109 137h349" />
+          <path
+            d="M229 26q5-4 10 2 4-7 10-5m-32-6q4-3 7 1 3-5 7-4"
+            stroke="#c6e0d2"
+            stroke-width="2"
+            fill="none"
+          />
+          <g transform="translate(202 70) scale(1.05)">
+            <g id="courier">
+              <rect x="0" y="0" width="74" height="44" rx="4" fill="#ff7946" />
+              <path fill="#ffaf71" d="M77 11h18q4 0 6 4l10 16v14H77z" />
+              <path fill="#173f40" d="M82 15h12q3 0 4 3l6 10H82z" />
+              <path fill="#a1d4c6" d="M83 16h9l-8 11h-1z" />
+              <path stroke="#fff2ce" stroke-width="4" d="M105 37h6" />
+              <path stroke="#143033" stroke-width="5" d="M1 45h112" />
+              <path
+                d="M27 32V12h13a6 6 0 0 1 0 12h-6l10 9M27 18h6"
+                fill="none"
+                stroke="#fff9e9"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <g fill="#102c30" stroke="#102c30" stroke-width="2">
+                <circle cx="18" cy="46" r="10" />
+                <circle cx="91" cy="46" r="10" />
+              </g>
+              <g fill="#eddcbd">
+                <circle cx="18" cy="46" r="5" />
+                <circle cx="91" cy="46" r="5" />
+              </g>
+            </g>
+          </g>
+        </svg>
+      </div>
       <div id="layout">
         <aside>
           <div class="pad">
@@ -108,7 +181,8 @@
               aria-label="Open customer chat"
               title="Open customer chat"
               data-icon="external"
-            ></a>
+              ><span>Customer chat</span></a
+            >
             <button id="take">Take over</button>
           </div>
           <div id="feed" role="log" aria-label="Conversation"></div>
@@ -204,8 +278,8 @@
       <p id="environment"></p>
       <h3>Customer view</h3>
       <p>
-        Use the arrow beside Take over to open the private chat. Anyone with that link can reply as the
-        customer.
+        Use the customer chat button beside Take over to open the private chat. Anyone with that link can
+        reply as the customer.
       </p>
       <h3>Take over</h3>
       <p>Pause the agent and send approved replies from the desk. STOP still opts out immediately.</p>

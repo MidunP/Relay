@@ -86,17 +86,6 @@ function icon(name) {
   return slot.firstChild;
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
-function histogram(values) {
-  const graph = node("span", "", "histogram");
-  graph.setAttribute("aria-hidden", "true");
-  const max = Math.max(1, ...values);
-  for (const value of values) {
-    const bar = node("span");
-    bar.style.height = (value ? Math.max(5, (100 * value) / max) : 0) + "%";
-    graph.append(bar);
-  }
-  return graph;
-}
 let lastStats = "";
 function metrics(m, a) {
   const key = JSON.stringify([m, a]);
@@ -114,9 +103,9 @@ function metrics(m, a) {
     ["Median resolution", m.median == null ? "—" : m.median + " min", "Opening to confirmation"],
   ];
   $("metrics").replaceChildren(
-    ...cards.map(([label, value, hint], i) => {
+    ...cards.map(([label, value, hint]) => {
       const el = node("button", "", "metric");
-      el.append(histogram(a.series.map((row) => row[i])));
+
       const head = node("span", label, "label");
 
       el.append(head, node("strong", value), node("small", hint));
@@ -183,6 +172,13 @@ function tag(c) {
 let lastQueue = "";
 function queue(data, chosen) {
   page = data.page;
+  const reviewCount = data.analytics.states.ops || 0;
+  const reviewing = $("filter").value === "ops";
+  $("reviewQueue").hidden = !reviewCount && !reviewing;
+  $("reviewQueue").textContent = reviewing
+    ? "All shipments"
+    : reviewCount + (reviewCount === 1 ? " needs review" : " need review");
+  $("reviewQueue").setAttribute("aria-pressed", String(reviewing));
   $("mode").querySelector("span").textContent = data.simulation ? "Demo workspace" : "TMS sandbox";
   $("environment").textContent =
     (data.simulation ? "Synthetic shipments and simulated writes. " : "Connected to TMS sandbox. ") +
@@ -203,7 +199,11 @@ function queue(data, chosen) {
     const line = node("div", "", "line"),
       detail = node("div", "", "data");
     line.append(node("b", c.brand), tag(c));
-    detail.append(line, node("small", c.awb), node("div", reasons[c.reason] || c.reason, "issue"));
+    detail.append(
+      line,
+      node("div", reasons[c.reason] || c.reason, "issue"),
+      node("small", c.awb + " · " + (languages[c.lang] || c.lang)),
+    );
     item.append(detail);
     item.onclick = async () => {
       if (await load(c.id)) document.body.classList.add("open");
@@ -368,7 +368,7 @@ function conversation(c) {
     let text = w === "agent" && t.startsWith(prefix) ? t.slice(prefix.length) : t;
     if (w === "agent")
       text = text.replace(
-        /^(\d{4}-\d\d-\d\d) (morning|afternoon|evening) — /,
+        /^(\d{4}-\d\d-\d\d) (\S+) — /,
         (_, iso, slot) =>
           new Date(iso).toLocaleDateString("en-GB", {
             ...tz,
@@ -381,7 +381,12 @@ function conversation(c) {
           slot +
           "\n",
       );
-    wrap.append(author, node("div", text, "bubble"));
+    const bubble = node("div", text, "bubble");
+    if (w === "agent" && /^\d{4}-\d\d-\d\d \S+ — /.test(t)) {
+      const [when, ...rest] = text.split("\n");
+      bubble.replaceChildren(node("strong", when, "slot"), rest.join("\n"));
+    }
+    wrap.append(author, bubble);
     el.append(wrap);
     messages.push(el);
   }
@@ -391,7 +396,7 @@ function conversation(c) {
   const simulate = !c.live && ["waiting", "active"].includes(c.state);
   $("role").replaceChildren(
     icon(human ? "user" : "chat"),
-    human ? "Operator replies" : simulate ? "Customer simulator" : states[c.state],
+    human ? "Operator replies" : simulate ? "Reply as customer" : states[c.state],
   );
   $("compose").hidden = !simulate;
   $("tools").replaceChildren();
@@ -464,7 +469,11 @@ async function act(op, text) {
   if (busy || !current) return;
   busy = true;
   const id = current.id;
+  ++sequence;
+  clearTimeout(timer);
   $("layout").inert = true;
+  $("role").textContent = "Updating shipment…";
+  signature = "";
   $("notice").textContent = "";
   try {
     await request("/api/conversations/" + id + "/" + op, { text, revision: current.revision });
@@ -483,6 +492,14 @@ function flip(p) {
   $("queue").scrollTop = 0;
   load();
 }
+$("reviewQueue").onclick = () => {
+  const filter = $("filter");
+  filter.value = filter.value === "ops" ? "" : "ops";
+  $("query").value = "";
+  $("filters").hidden = !filter.value;
+  $("filterbtn").setAttribute("aria-expanded", String(!!filter.value));
+  filter.dispatchEvent(new Event("change"));
+};
 $("prev").onclick = () => flip(page - 1);
 $("next").onclick = () => flip(page + 1);
 $("query").oninput = $("filter").onchange = () => {
@@ -504,6 +521,9 @@ $("create").onsubmit = async (e) => {
     const c = await request("/api/demo", { scenario: $("scenario").value });
     $("query").value = c.awb;
     $("filter").value = "";
+    $("filterbtn").classList.remove("on");
+    $("filters").hidden = true;
+    $("filterbtn").setAttribute("aria-expanded", "false");
     page = 1;
     if (await load(c.id)) document.body.classList.add("open");
     $("dialog").close();
