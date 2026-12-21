@@ -6,7 +6,7 @@ PIN_LABEL = r"(?:\bpin(?:\s*code)?\b|\bpostal code\b|पिन(?:कोड)?|ப
 PIN = re.compile(r"(?<!\d)(?:\d{3}[ -]\d{3}|\d{5,})(?!\d)")
 LANDMARK = r"(?:near(?: to)?|landmark(?: is)?|beside|opposite(?: to)?|opp\.?|next to|behind|close to|in front of|लैंडमार्क|निशानी|அடையாளம்)"
 HINT = re.compile(
-    r"\b(?:address|landmark|near|beside|opposite|pin(?:code)?|flat|house|plot)\b|\b\d{5,6}\b|के पास|அருகில்|ke paas|पता|முகவரி"
+    r"\b(?:address|landmark|near|beside|opposite|pin(?:code)?|flat|house|plot)\b|\b\d{5,6}\b|के पास|அருகில்|ke paas|पता|முகவரி|लैंडमार्क|निशानी|அடையாளம்"
 )
 PREFIX = re.compile(
     r"^(?:(?:my |the |new |correct |full |delivery )?address(?: is)?[: -]+|it is |पता[: -]+|முகவரி[: -]+)",

@@ -16,7 +16,7 @@ DAYS = [
 SLOTS = [
     r"\b(?:morning|mrng|morn|subah|subha|subeh|savera|kaalai|kalai)\b|सुबह|सवेरे|காலை",
     r"\b(?:afternoon|after lunch|noon|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|மதிய",
-    r"\b(?:evening|eve|evng|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
+    r"\b(?:evening|eve|evng|sunset|dusk|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
 ]
 WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
 WEEK_NAMES = {alias: i for i, day in enumerate(WEEK) for alias in (day, day[:3])}
@@ -84,14 +84,32 @@ def schedule_tokens(s, now):
     return days, {i for i, p in enumerate(SLOTS) if re.search(p, s)}
 
 
+def preferred_delivery(text, now):
+    """Use an explicit replacement only if it fully specifies the new slot."""
+    preferred, separator, rejected = text.partition(" instead of ")
+    if separator and rejected:
+        left = schedule_tokens(preferred, now)
+        right = schedule_tokens(rejected, now)
+        if (
+            len(left[0]) == len(left[1]) == len(right[0]) == 1
+            and not right[1]
+            and None not in right[0]
+            and left[0].isdisjoint(right[0])
+            and not re.search(r"\b(?:or|unless|maybe|not|except|if|and)\b", rejected)
+        ):
+            return preferred, left
+    return text, schedule_tokens(text, now)
+
+
 def proposal(c, s, now, tokens=None):
     days, slots = tokens if tokens is not None else schedule_tokens(s, now)
     s = re.sub(r"\bnahi (?:tha|thi|the)\b", "", s)
+    s = re.sub(r"\bbefore i (?:go|head) out\b", "", s)
     ambiguous = (
         len(days) > 1
         or len(slots) > 1
         or re.search(
-            r"\b(?:not|never|instead of|except|avoid|don't|dont|won't|wont|can't|cant|cannot|doesn't|doesnt|unavailable|miss|no longer|unlikely|bad time|too early|too late|impossible|travelling|traveling|out|away|busy|on vacation|absent|next|nahi|nhi|mat|or|at \d+|between|before \d+|after \d+)\b|नहीं|मत |வேண்டாம்|வராதீர்கள்|\b\d{1,2}[:./]\d{1,2}|\b\d+\s*(?:am|pm)\b",
+            r"\b(?:not|never|instead of|except|avoid|don't|dont|won't|wont|can't|cant|cannot|doesn't|doesnt|unavailable|miss|no longer|unlikely|bad time|too early|too late|impossible|travelling|traveling|out|away|busy|on vacation|absent|next|nahi|nhi|mat|or|at \d+|between|before \d+|after \d+)\b|नहीं|मत |வேண்டாம்|வராதீர்கள்|முடியாது|இல்லை|போகிறேன்|வரவேண்டாம்|\b\d{1,2}[:./]\d{1,2}|\b\d+\s*(?:am|pm)\b",
             s,
         )
     )

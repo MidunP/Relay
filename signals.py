@@ -55,13 +55,28 @@ def confirmed(text):
 
 
 PAYMENT = re.compile(
-    r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்பு"
+    r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்பு"
 )
 REFUSAL = re.compile(
-    r"\b(?:cancel|rto)\b|(?:did not|didn't|never) (?:place|make) (?:this |the |an )?order|(?:not|isn't) my (?:order|parcel)|refuse (?:this|the) (?:parcel|order)|never ordered|not ordered|didn't order|did not order|send (?:it|this) back|"
+    r"\b(?:cancel|rto)\b|(?:did not|didn't|never) (?:place|placed|make|made) (?:this |the |an )?order|(?:not|isn't) my (?:order|parcel)|refuse (?:this|the) (?:parcel|order)|never ordered|not ordered|didn't order|did not order|send (?:it|this) back|"
     r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
     r"nahi chahiye|nhi chahiye|wapas|vapas|wapis|waapas|order (?:hi )?(?:nahi|nhi) kiya|"
-    r"रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப"
+    r"(?:order |parcel |ye )?(?:maine )?(?:nahi|nhi) (?:mangaya|mangwaya)|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|मंगाया (?:ही )?नहीं|नहीं मंगाया|(?:என்|என்னுடைய) ஆர்டர் இல்லை|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப"
+)
+
+
+# A payment method mentioned in a question is not necessarily a request to use it.
+PAYMENT_OBJECTION = re.compile(
+    r"\b(?:check|browse|when|why|where|who|track(?:ing)?|trace|status|store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only|charged|deducted|debited|completed|done|successful|failed|received)\b"
+    r"|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna"
+)
+RETURN_OBJECTION = re.compile(
+    r"\b(?:when|why|where|who|cost|penalty|other|previous|different|another|second|dont|avoid|without|already|mistake|accidentally|keep it|changed my mind|still want|not yet|undo|reverse|revoke|mat|matt)\b"
+    r"|(?:mat|nahi|nhi) (?:cancel|wapas|vapas)|(?:मत|नहीं|न) (?:भेज|कर|रद्द)|रद्द (?:मत|न |नहीं)|திருப்பி அனுப்பாத|செய்யாத|ரத்து செய்ய வேண்டாம்"
+)
+UNCERTAIN = re.compile(
+    r"\b(?:might|may need|may want|may have to|thinking|considering|unsure|not sure|not confirmed|possibly|hold on|wait|let me|still deciding|not decided|shayad|pata nahi|ruk jao)\b"
+    r"|शायद|पक्का नहीं|तय नहीं|रुकिए|தெரியவில்லை|தெரியாது|முடிவு செய்யவில்லை|காத்திரு"
 )
 
 
@@ -69,15 +84,16 @@ def conflicts(text, scheduled):
     """Require a new, unambiguous request before collecting consent."""
     payment = bool(PAYMENT.search(text))
     refusal = bool(REFUSAL.search(text))
+    if UNCERTAIN.search(text):
+        return True
     if payment and re.search(
-        r"\b(?:store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only)\b|नहीं करना|செலுத்த முடியாது",
+        r"\b(?:cash|cod) (?:instead|only|hi|please|preferred)\b|\b(?:prefer|keep|stick to) (?:the )?(?:cash|cod)\b",
         text,
     ):
         return True
-    if refusal and re.search(
-        r"\b(?:other|previous|different|another|second|dont|avoid|without|already|mistake|accidentally)\b|(?:mat|nahi|nhi) (?:cancel|wapas|vapas)|(?:मत|नहीं) (?:भेज|कर|रद्द)|திருப்பி அனுப்பாத",
-        text,
-    ):
+    if payment and PAYMENT_OBJECTION.search(text):
+        return True
+    if refusal and RETURN_OBJECTION.search(text):
         return True
     if sum([payment, refusal, scheduled]) > 1:
         return True

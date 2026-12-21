@@ -8,7 +8,7 @@ from collections import defaultdict
 import addressing
 import signals
 from policies import allowed, greeting, policy
-from scheduling import proposal, schedule_tokens
+from scheduling import preferred_delivery, proposal, schedule_tokens
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -221,7 +221,7 @@ def turn(c, t, model, api):
     score, a, l = predict(clean, model)
     now = today()
     clause = signals.delivery_clause(s)
-    tokens = schedule_tokens(clause, now)
+    clause, tokens = preferred_delivery(clause, now)
     if clause != s and not any(tokens):
         clause = s
         tokens = schedule_tokens(s, now)
