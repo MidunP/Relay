@@ -17,7 +17,7 @@ One SQLite chats row per (SHA-256 tenant fingerprint, AWB), with random conversa
 
 ## Decisions
 
-The HTTP boundary and SQLite store live in server.py. tms.py owns rate limits, HTTP retries and cursor traversal. policies.py loads validated JSON at startup. agent.py owns transitions, while scheduling.py checks date and slot proposals. The desk requests summaries and fetches one timeline at a time.
+The HTTP boundary and SQLite store live in server.py. tms.py owns rate limits, HTTP retries and cursor traversal. policies.py loads validated JSON at startup. agent.py owns transitions. signals.py normalizes input and checks consent, payment and refusal cues. addressing.py assembles same-city corrections. scheduling.py checks date and slot proposals. The desk requests summaries and fetches one timeline at a time.
 
 A nearest-neighbour classifier compares normalized character trigrams by cosine similarity. Script and explicit intent rules take precedence. A bounded action set and localized replies limit commercial promises. Relative dates use IST. Address changes keep the existing city. STOP bypasses confirmation and suppresses future messages. Human takeover disables automation except opt-out. The timer checks every 20 seconds, reminds once after 30 minutes and escalates at one hour.
 
@@ -31,3 +31,10 @@ A single process owns the locks. Eval keys live in memory and need another start
 The customer URL uses a random token distinct from the conversation ID. Its feed omits system events and the token grants the ability to reply. Existing installations issue new links on first startup after the migration. Operators can open the link for testing, so possession of a link is not independent customer authentication. Only the simulator accepts direct operator-side customer messages. The evaluator requires an explicitly started conversation and the feature flag. Deploy behind TLS. Desk credentials, customer links and evaluator IDs must remain private.
 
 Brand profiles select a greeting, permitted languages and a set of actions. A disallowed action goes to staff before collecting more details. Confirmation and recovery recheck the policy, and STOP overrides it. The demo uses a restricted fictional brand to show escalation. An exhausted or rejected write remains visible for manual review. Permanent HTTP errors such as a rejected payload skip background retry.
+
+
+## Reliability and consent
+
+[Fault tests and coverage](docs/reliability.md) describe the restart and concurrency checks. A conversation lock serializes customer replies, takeover and write recovery. When a recognized Indian mobile number is available, matching conversations share a lock. The application derives a tenant-specific HMAC digest from the normalized number using the sandbox key. The raw TMS phone field is dropped. A user who types a number into chat can still include it in the restricted transcript.
+
+A local SQLite transaction saves the STOP intent, records the digest in optouts and suppresses related active conversations before the remote call. Future matching NDRs skip the opening message. Contact matching is scoped to a stable key and records containing a digest. Treat digests as sensitive data. Production use needs separate key management, key rotation and retention controls.

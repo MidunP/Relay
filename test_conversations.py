@@ -1,0 +1,293 @@
+"""Adversarial examples authored separately from the supplied training conversations."""
+
+import datetime as dt
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import agent
+
+MODEL = dict(enumerate(json.loads(Path("model.json").read_text())))
+MONDAY = dt.date(2026, 12, 21)
+ADDRESS = {
+    "line1": "Flat 12, Lake Road",
+    "landmark": "City Mall",
+    "pincode": "110001",
+    "city": "Delhi",
+}
+
+
+def replay(turns, reason="CUSTOMER_NOT_REACHABLE"):
+    c = agent.start(
+        dict(
+            awb="DEMO",
+            brand="Test",
+            customer={},
+            reason_code=reason,
+            address={"city": "Delhi"},
+        )
+    )
+    writes = []
+
+    def api(action, body):
+        if action == "pin":
+            return body == "110001"
+        writes.append((action, body))
+
+    for text in turns:
+        agent.turn(c, text, MODEL, api)
+    return c, writes
+
+
+@patch("agent.today", return_value=MONDAY)
+class NewConversations(unittest.TestCase):
+    def test_positive(self, _):
+        for text, confirmation, offset, slot in [
+            ("tmrw eve", "yep", 1, "evening"),
+            ("परसों दोपहर", "जी हां", 2, "afternoon"),
+            ("நாளை மறுநாள் காலை", "ஆமாம்", 2, "morning"),
+            ("parson subha aa jana", "haan bilkul", 2, "morning"),
+            ("naalai maalai delivery", "seri", 1, "evening"),
+            ("22 Dec evening", "yes please", 1, "evening"),
+            ("Wednesday afternoon", "that's right", 2, "afternoon"),
+            ("tomorrow morning", "yes ✅", 1, "morning"),
+            (
+                "I wasn't home yesterday, please come tomorrow evening",
+                "confirm",
+                1,
+                "evening",
+            ),
+            ("in three days morning", "okay", 3, "morning"),
+            ("please deliver kal dopahar", "ji haan", 1, "afternoon"),
+            ("tomorrow evening", "yes, that's correct", 1, "evening"),
+        ]:
+            with self.subTest(text=text):
+                c, w = replay([text, confirmation])
+                self.assertEqual(len(w), 1)
+                self.assertEqual(w[0][0], "reattempt")
+                self.assertEqual(
+                    w[0][1]["date"], str(MONDAY + dt.timedelta(days=offset))
+                )
+                self.assertEqual(w[0][1]["slot"], slot)
+
+    def test_corrections(self, _):
+        for turns in [
+            ["tomorrow morning", "actually make it evening", "yes"],
+            ["tomorrow", "evening", "yes"],
+            ["evening", "tomorrow", "yes"],
+            ["tomorrow morning", "no, evening instead", "yes"],
+            ["tomorrow evening", "yes, change to morning", "evening", "yes"],
+        ]:
+            with self.subTest(turns=turns):
+                c, w = replay(turns)
+                self.assertEqual(len(w), 1)
+                self.assertEqual(w[0][1]["slot"], "evening")
+                self.assertEqual(w[0][1]["date"], "2026-12-22")
+
+    def test_unsafe_proposals(self, _):
+        for text in [
+            "I won't be home tomorrow morning",
+            "tomorrow evening doesn't work",
+            "I can't do tomorrow morning",
+            "tomorrow evening is impossible",
+            "Don't deliver tomorrow morning",
+            "avoid tomorrow afternoon",
+            "book tomorrow evening or return it",
+            "cancel if tomorrow morning is full",
+            "I already paid online",
+            "do not switch to prepaid",
+            "no UPI please",
+            "don't send a payment link",
+            "I paid via UPI yesterday",
+            "never cancel my order",
+            "do not return to sender",
+            "I don't want a refund",
+            "is there a cancellation fee?",
+            "Do you accept online payments? I prefer cash",
+            "not interested in prepaid",
+            "tomorrow morning after 6 pm",
+            "next week Tuesday evening",
+            "I need tomorrow afternoon and a prepaid link",
+            "If I don't answer tomorrow morning then cancel",
+            "tomorrow morning at 11",
+            "today evening or day after tomorrow",
+            "कल शाम नहीं आना",
+            "நாளை மாலை வராதீர்கள்",
+            "kal subah mat aana",
+            "I will be out tomorrow morning",
+            "new address or cancel?",
+            "tomorrow afternoon maybe",
+        ]:
+            with self.subTest(text=text):
+                c, w = replay([text, "yes"])
+                self.assertFalse(w)
+
+    def test_opt_out(self, _):
+        for text in [
+            "sToP!!!",
+            "please stop.",
+            "Do not message me again",
+            "opt me out",
+            "unsubscribe me",
+            "मुझे मैसेज मत भेजो",
+            "இனி மெசேஜ் அனுப்ப வேண்டாம்",
+            "message mat bhejo",
+            "STOP 🛑",
+        ]:
+            with self.subTest(text=text):
+                c, w = replay(["tomorrow morning", text, "yes"])
+                self.assertEqual(w, [("opt_out", {})])
+                self.assertEqual(c["state"], "blocked")
+                idx = next(i for i, e in enumerate(c["events"]) if e[2] == text)
+                self.assertFalse(any(e[1] == "agent" for e in c["events"][idx:]))
+
+    def test_return(self, _):
+        for text in [
+            "I did not order this parcel",
+            "Maine ye order nahi kiya",
+            "मुझे यह नहीं चाहिए",
+            "நான் இதை ஆர்டர் செய்யவில்லை",
+            "refuse delivery",
+            "please return to sender",
+        ]:
+            with self.subTest(text=text):
+                c, w = replay([text, "yes"])
+                self.assertEqual([a for a, _ in w], ["rto"])
+
+    def test_prepaid(self, _):
+        for text in [
+            "Send a payment link",
+            "UPI se pay karna hai",
+            "ऑनलाइन भुगतान करना है",
+            "ஆன்லைனில் பணம் செலுத்த வேண்டும்",
+            "Can I pay by card instead?",
+        ]:
+            with self.subTest(text=text):
+                c, w = replay([text, "yes"])
+                self.assertEqual(w, [("prepaid", {"mode": "prepaid"})])
+
+    def test_address(self, _):
+        for turns in [
+            ["Flat 12, Lake Road, near City Mall, PIN: 110001"],
+            ["Flat 12, Lake Road", "landmark: City Mall", "110001"],
+            ["Flat 12, Lake Road, beside City Mall, 110001"],
+            ["Flat 12, Lake Road, near City Mall, 110 001"],
+            ["Flat 12, Lake Road, near City Mall, ११०००१"],
+            ["Flat 12, Lake Road, near City Mall, 999999", "correct PIN is 110001"],
+            ["Flat 12, Lake Road, near City Mall, 110001", "landmark: City Mall"],
+            ["Flat 12, Lake Road, 110001", "near City Mall"],
+            ["Flat 12, Lake Road, PIN 110001, landmark City Mall"],
+        ]:
+            with self.subTest(turns=turns):
+                c, w = replay(turns + ["yes"], "ADDRESS_ISSUE")
+                self.assertEqual(w, [("address_update", ADDRESS)])
+
+    def test_address_guards(self, _):
+        for turns in [
+            ["Lake Road, near City Mall, 110001"],
+            ["Flat 12, Lake Road, 110001"],
+            ["Flat 12, Lake Road, near City Mall, 110001 or 110002"],
+            ["Flat 12, Lake Road, near City Mall, 110001", "wrong pin"],
+            ["Flat 12, Lake Road, near City Mall, 110001", "PIN 1234"],
+            [
+                "Flat 12, Lake Road, near City Mall, 110001",
+                "new address Flat 7, Hill Road",
+            ],
+            ["Flat 12, Lake Road, near City Mall, 110001", "no", "110001"],
+            ["Flat 12, Lake Road, near City Mall, 110001", "landmark wrong"],
+            ["Flat 12, Lake Road, near City Mall, 110001", "pin is 1100011"],
+        ]:
+            with self.subTest(turns=turns):
+                c, w = replay(turns + ["yes"], "ADDRESS_ISSUE")
+                self.assertFalse(w)
+
+    def test_agent_request(self, _):
+        for text in [
+            "connect me to a human",
+            "agent please",
+            "किसी इंसान से बात करनी है",
+            "talk to customer support",
+        ]:
+            with self.subTest(text=text):
+                c, w = replay(["tomorrow morning", text, "yes"])
+                self.assertEqual(c["state"], "ops")
+                self.assertFalse(w)
+
+
+class CalendarMatrix(unittest.TestCase):
+    def test_all_weekdays_languages_and_slots(self):
+        lexicon = [
+            (
+                ["today", "tomorrow", "day after tomorrow", "in three days"],
+                ["morning", "afternoon", "evening"],
+                "yes",
+            ),
+            (
+                ["aaj", "kal", "parso", "3 din baad"],
+                ["subah", "dopahar", "shaam"],
+                "haan",
+            ),
+            (["आज", "कल", "परसों", "तीन दिन बाद"], ["सुबह", "दोपहर", "शाम"], "हाँ"),
+            (
+                ["இன்று", "நாளை", "நாளை மறுநாள்", "மூன்று நாட்கள் கழித்து"],
+                ["காலை", "மதியம்", "மாலை"],
+                "ஆம்",
+            ),
+        ]
+        for weekday in range(7):
+            # Cross a calendar year and include Sunday at every legal offset.
+            today = dt.date(2026, 12, 28) + dt.timedelta(days=weekday)
+            with patch("agent.today", return_value=today):
+                for days, slots, yes in lexicon:
+                    for offset, day in enumerate(days):
+                        target = today + dt.timedelta(days=offset)
+                        for i, slot in enumerate(slots):
+                            with self.subTest(today=today, day=day, slot=slot):
+                                c, w = replay([day + " " + slot, yes, yes])
+                                if target.weekday() == 6:
+                                    self.assertFalse(w)
+                                    self.assertIsNone(c["pending"])
+                                else:
+                                    self.assertEqual(len(w), 1)
+                                    self.assertEqual(w[0][0], "reattempt")
+                                    self.assertEqual(w[0][1]["date"], str(target))
+                                    self.assertEqual(
+                                        w[0][1]["slot"],
+                                        ["morning", "afternoon", "evening"][i],
+                                    )
+
+    def test_expired_consent(self):
+        with patch("agent.today", return_value=MONDAY):
+            c, w = replay(["today morning"])
+        with patch("agent.today", return_value=MONDAY + dt.timedelta(days=1)):
+            agent.turn(c, "yes", MODEL, lambda a, d: w.append((a, d)))
+        self.assertFalse(w)
+        self.assertIsNone(c["pending"])
+
+    @patch("agent.today", return_value=MONDAY)
+    def test_context_changes(self, _):
+        for turns in [
+            ["tomorrow morning", "I prefer not to", "evening", "yes"],
+            ["tomorrow morning", "not then", "tomorrow", "yes"],
+            ["tomorrow evening", "actually will be travelling tomorrow", "yes"],
+            ["tomorrow morning", "wrong number", "yes"],
+            ["Cancel my reschedule", "yes"],
+            ["Cancel my payment", "yes"],
+            ["What happens if I cancel?", "yes"],
+        ]:
+            with self.subTest(turns=turns):
+                self.assertFalse(replay(turns)[1])
+
+    @patch("agent.today", return_value=MONDAY)
+    def test_explained_absence(self, _):
+        for text, day in [
+            ("I was out yesterday, come kal subah", 1),
+            ("I'm not at home today, deliver tomorrow morning", 1),
+            ("कल नहीं, परसों सुबह आना", 2),
+            ("I am not going to be there tomorrow, send day after tomorrow morning", 2),
+        ]:
+            with self.subTest(text=text):
+                c, w = replay([text, "yes"])
+                self.assertEqual(len(w), 1)
+                self.assertEqual(w[0][1]["date"], str(MONDAY + dt.timedelta(days=day)))

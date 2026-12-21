@@ -2,7 +2,7 @@
 
 Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
 
-[Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
+[Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
 
 ## Run locally
 
@@ -30,7 +30,7 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python -m unittest -v
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 27 tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 50 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
@@ -65,3 +65,8 @@ Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The ship
 ## Phase three AI usage and verification
 
 21 Dec — Codex separated the TMS transport, built brand controls, redesigned the desk and added channel, policy and transport tests. It ran local unit tests, sample regression and a headless Edge walkthrough. The GitHub workflow is configured for Python 3.11 and 3.13 and a Docker smoke test. Local verification used Python 3.14. Docker Desktop was unavailable. Mount a volume writable by UID 10001 at /data when deploying.
+
+
+## Reliability phase • AI usage and verification
+
+21 Dec — Codex wrote additional adversarial conversation cases, reproduced failures before changing the parser, hardened confirmation and consent rules, and added restart and transport tests. The offline suite runs 50 methods, including 90 new conversation cases and 336 calendar combinations. Two disposable sandbox bookings verified recovery from a deliberately lost response. See [the reliability report](docs/reliability.md) for the reproduction command, failure boundaries and limits of these results.

@@ -1,0 +1,115 @@
+"""Normalize customer input and identify high-priority conversational signals."""
+
+import re
+import unicodedata
+
+
+def normalize(text):
+    text = unicodedata.normalize("NFKC", text).replace("’", "'").replace("‘", "'")
+    text = "".join(
+        str(unicodedata.decimal(ch)) if ch.isdecimal() else ch
+        for ch in text
+        if ch not in "\u200b\ufeff"
+    )
+    return " ".join(text.split()).strip(" .!।")
+
+
+def opts_out(text):
+    return bool(
+        re.search(
+            r"^(?:please\s+)?stop\b|\bstop (?:messaging|texting|sending|contacting)|"
+            r"\b(?:unsubscribe|opt[ -]?(?:me )?out)\b|(?:do not|don't|never) (?:contact|text|message|msg|ping)\b|"
+            r"(?:messages?|msg|sms|whatsapp) (?:band|mat|nahi) (?:karo|karna|bhej\w*)|"
+            r"(?:संदेश|मैसेज|मेसेज) (?:बंद|मत|नहीं)|(?:செய்தி|மெசேஜ்) அனுப்ப வேண்டாம்|நிறுத்து",
+            text,
+        )
+    )
+
+
+def wants_human(text):
+    return bool(
+        re.search(
+            r"\b(?:human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
+            r"इंसान से|एजेंट से|மனிதரிடம்|வாடிக்கையாளர் சேவை",
+            text,
+        )
+    )
+
+
+def confirmed(text):
+    # A correction containing "yes" is a new request, never an authorization.
+    text = text.rstrip(" ✅👍🏻🏼🏽🏾🏿!.,।")
+    text = re.sub(r"[,\s]+", " ", text)
+    return bool(
+        re.fullmatch(
+            r"(?:yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
+            r"ठीक है|जी हाँ|जी हां|सही है|சரி|ஆமாம்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|ji haan|yes|yep|yeah|"
+            r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
+            r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|confirm|do it|bilkul|kar do))?",
+            text,
+        )
+    )
+
+
+PAYMENT = re.compile(
+    r"\b(?:upi|online|prepaid|payment link|pay by card|card payment|pay digitally|pay via card)\b|ऑनलाइन|आनलाइन|ஆன்லை"
+)
+REFUSAL = re.compile(
+    r"\b(?:cancel|rto)\b|never ordered|not ordered|didn't order|did not order|send (?:it|this) back|"
+    r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
+    r"nahi chahiye|nhi chahiye|wapas|order (?:hi )?(?:nahi|nhi) kiya|"
+    r"रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப"
+)
+
+
+def conflicts(text, scheduled):
+    """Require a new, unambiguous request before collecting consent."""
+    payment = bool(PAYMENT.search(text))
+    refusal = bool(REFUSAL.search(text))
+    if sum([payment, refusal, scheduled]) > 1:
+        return True
+    if refusal and re.search(
+        r"(?:cancel|don't want|do not want)(?: my| the| this| a)? (?:reschedule|slot|reattempt|re-?delivery|payment|change|request)|cancel(?: the)? cancellation|(?:fee|charge|policy|possible|what happens|how (?:do|can))",
+        text,
+    ):
+        return True
+    if re.search(r"\b(?:only if|if not|if you|if i|if we|if they)\b", text):
+        return True
+    if re.search(
+        r"\b(?:cancellation|unless|if(?! possible)|maybe|perhaps)\b|\bor cancel\b|cancel (?:nahi|mat)|रद्द मत|ரத்து வேண்டாம்",
+        text,
+    ):
+        return True
+    if payment and re.search(
+        r"\b(?:no|not|don't|cannot|can't|never|paid|nahi|nhi|mat|prefer cash|already)\b|नहीं चाहिए|मत |வேண்டாம்|செலுத்திவிட்டேன்",
+        re.sub(
+            r"(?:(?:cash|cod) nahi (?:tha|hai|de paunga)|did not have cash|no cash|don't have cash|cannot pay cash)",
+            "",
+            text,
+        ),
+    ):
+        return True
+    if refusal and re.search(
+        r"\b(?:do not|don't|never|cannot|can't|not) (?:want to )?(?:cancel|return|send back)|(?:cancel|return) (?:mat|nahi)|नहीं करना",
+        text,
+    ):
+        return True
+    return False
+
+
+def delivery_clause(text):
+    """Isolate a requested delivery after an explanation of an earlier absence."""
+    parts = re.split(r"[,;।]|\.\s+|\bbut\b|\binstead[,]?\s+", text)
+    if len(parts) != 2:
+        return text
+    context, request = parts
+    if re.search(
+        r"\b(?:cancel|return|pay|address|refund|discount|unless|if)\b", context
+    ):
+        return text
+    if re.search(
+        r"\b(?:not home|not at home|was out|wasn't home|was away|not going to be there|not available|not tomorrow|missed|was travelling|was traveling)\b|नहीं|nahi tha",
+        context,
+    ):
+        return request.strip()
+    return text

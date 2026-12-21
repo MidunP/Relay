@@ -29,3 +29,5 @@ Run from the repository root with Python 3.11 or later. No API keys are needed f
 The lost-response test raises a timeout after recording the first request key. It checks that the retry retains that key. The recovery test reads a pending intent back from SQLite, replays it and verifies that a second recovery pass makes no call. These are simulated faults. For the live sandbox inspect GET /v1/shipments/{awb} with the same tenant credentials. Compare event counts before and after the test. A payment link is pending payment. An address change is not proof of delivery.
 
 The evaluator routes require ENABLE_EVAL=1. Only use the sandbox over HTTPS when deployed. The evaluator tenant is distinct from the visible queue unless it uses the configured TMS_KEY. Keep the evaluator key out of source files and screen recordings. The desk simulation controls are disabled for a connected TMS.
+
+For the additional conversation suite and optional live lost-response check, see [Reliability checks](reliability.md).

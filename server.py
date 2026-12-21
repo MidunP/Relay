@@ -1,3 +1,4 @@
+import atexit
 import base64
 import collections
 import datetime as dt
@@ -25,9 +26,11 @@ key = os.getenv("TMS_KEY", "")
 password = os.getenv("OPS_PASSWORD", "")
 enabled = os.getenv("ENABLE_EVAL") == "1"
 db = sqlite3.connect(os.getenv("DB", "relay.db"), check_same_thread=False)
+atexit.register(db.close)
 db.execute(
     "create table if not exists chats(id primary key, scope, awb, data, unique(scope,awb))"
 )
+db.execute("create table if not exists optouts(contact primary key)")
 lock = threading.RLock()
 locks = collections.defaultdict(threading.RLock)
 secrets = {}
@@ -37,12 +40,61 @@ def scope(k):
     return hashlib.sha256(k.encode()).hexdigest()
 
 
+def contact_id(event, k):
+    # Compare Indian mobile numbers within a tenant without keeping raw numbers.
+    number = re.sub(r"[^0-9]", "", str(event["customer"].get("phone") or ""))
+    if not k or not re.fullmatch(r"(?:91|0)?[6-9][0-9]{9}", number):
+        return None
+    return hmac.new(
+        k.encode(), ("contact:" + number[-10:]).encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def conversation_lock(cid):
+    with lock:
+        row = db.execute(
+            "select json_extract(data,'$.contact') from chats where id=?", (cid,)
+        ).fetchone()
+        if not row:
+            raise IndexError()
+        return locks[row[0] or cid]
+
+
+def store_record(c):
+    db.execute(
+        "insert into chats values(?,?,?,?) on conflict(id) do update set data=excluded.data",
+        (c["id"], c["scope"], c["awb"], json.dumps(c)),
+    )
+
+
+def suppress(c):
+    c.update(state="blocked", pending=None)
+    if c.pop("retry", None):
+        log(c, "system", "Contact opted out · verify outstanding write manually")
+    log(c, "system", "Suppressed by prior contact opt-out")
+
+
 def save(c):
     with lock, db:
-        db.execute(
-            "insert or replace into chats values(?,?,?,?)",
-            (c["id"], c["scope"], c["awb"], json.dumps(c)),
-        )
+        contact = c.get("contact")
+        if contact and c["state"] == "blocked" and c.get("action") == "opt_out":
+            new = db.execute(
+                "insert or ignore into optouts values(?)", (contact,)
+            ).rowcount
+            if new:
+                for other in read(
+                    "json_extract(data,'$.contact')=? and id<>?", (contact, c["id"])
+                ):
+                    if other["state"] in (
+                        "waiting",
+                        "active",
+                        "human",
+                        "ops",
+                        "review",
+                    ):
+                        suppress(other)
+                        store_record(other)
+        store_record(c)
 
 
 def read(where="1", args=()):
@@ -68,18 +120,52 @@ def create(e, k, *, evaluation=False):
         c.update(
             scope=sc, live=bool(k), evaluation=evaluation, chat_token=uuid.uuid4().hex
         )
+        c["contact"] = contact_id(e, k)
+        if (
+            c["contact"]
+            and db.execute(
+                "select 1 from optouts where contact=?", (c["contact"],)
+            ).fetchone()
+        ):
+            c["events"] = [event for event in c["events"] if event[1] == "system"]
+            suppress(c)
         save(c)
         return c
 
 
+def evaluation_start(k, awb):
+    # A restarted evaluator can reattach its key even if the NDR already closed.
+    existing = read("scope=? and awb=?", (scope(k), awb))
+    if existing and existing[0].get("evaluation"):
+        with lock:
+            secrets[scope(k)] = k
+        return existing[0]
+    event = next(e for e in request(k, "ndr?awb=" + awb)["data"] if e["awb"] == awb)
+    return create(event, k, evaluation=True)
+
+
 def adapter(c):
     def call(a, d):
-        k = secrets[c["scope"]]
-        if a == "pin":
-            return request(k, "pincodes/" + d)["serviceable"] if k else d[0] != "0"
-        if k:
+        if not c["live"]:
+            return d[0] != "0" if a == "pin" else None
+        if a != "pin":
             c.setdefault("retry", {"attempts": 0, "due": time.time() + 60})
             save(c)
+        k = secrets.get(c["scope"])
+        if not k:
+            raise RuntimeError("Tenant key unavailable")
+        if a == "pin":
+            try:
+                result = request(k, "pincodes/" + d)
+            except HTTPError as error:
+                error.close()
+                if error.code in {400, 404, 422}:
+                    return False
+                raise
+            return (
+                result.get("valid", True) is True and result.get("serviceable") is True
+            )
+        else:
             route = {
                 "address_update": "address",
                 "opt_out": "opt-out",
@@ -97,7 +183,7 @@ def adapter(c):
 
 def recover(cid):
     # Replay the persisted, confirmed body with the original idempotency key.
-    with locks[cid]:
+    with conversation_lock(cid):
         c = read("id=?", (cid,))[0]
         retry = c.get("retry")
         if not retry or c["scope"] not in secrets or time.time() < retry["due"]:
@@ -185,7 +271,7 @@ def desk(query):
     ]
     rescued = sum(r.get("action") in ["reattempt", "address_update"] for r in done)
     totals = dict(
-        contacts=len(rows),
+        contacts=sum(any(e[1] == "agent" for e in r["events"]) for r in rows),
         resolved=len(done),
         rescued=rescued,
         median=round(statistics.median(durations), 1) if done else None,
@@ -258,6 +344,8 @@ def demo_case(scenario, awb=None):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 20
+
     def log_message(self, *args):
         pass
 
@@ -271,6 +359,9 @@ class Handler(BaseHTTPRequestHandler):
             (mime or ("text/html" if html else "application/json")) + "; charset=utf-8",
         )
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
@@ -344,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(b, dict):
                 return self.send({}, 400)
             if path == "/api/demo":
+                if not isinstance(b.get("scenario"), str):
+                    return self.send({}, 400)
                 if key:
                     return self.send({}, 403)
                 return self.send(public(demo_case(b["scenario"])), 201)
@@ -352,20 +445,17 @@ class Handler(BaseHTTPRequestHandler):
                 awb = b["awb"]
                 if (
                     not isinstance(k, str)
-                    or not k
+                    or not re.fullmatch(r"[!-~]{1,512}", k)
                     or not isinstance(awb, str)
-                    or not re.fullmatch("[A-Za-z0-9_-]+", awb)
+                    or not re.fullmatch("[A-Za-z0-9_-]{1,128}", awb)
                 ):
                     raise ValueError()
-                e = next(
-                    e for e in request(k, "ndr?awb=" + awb)["data"] if e["awb"] == awb
-                )
-                c = create(e, k, evaluation=True)
+                c = evaluation_start(k, awb)
                 return self.send(
                     dict(
                         conversation_id=c["id"],
                         messages=[]
-                        if c["state"] == "blocked"
+                        if c["state"] != "waiting"
                         else [dict(text=c["events"][1][2])],
                     )
                 )
@@ -376,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
             if not match:
                 return self.send({}, 404)
             _, cid, op = match.groups()
-            with locks[cid]:
+            with conversation_lock(cid):
                 with lock:
                     c = read("id=?", (cid,))[0]
                     if (
@@ -405,7 +495,13 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(b.get("text"), str):
                             return self.send({}, 400)
                         t = b["text"].strip()
-                        if not t:
+                        if (
+                            not t
+                            or len(t) > 1500
+                            or re.search(
+                                r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", t
+                            )
+                        ):
                             raise ValueError()
                         if c["state"] == "blocked":
                             return self.send(dict(messages=[]))
@@ -438,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
         except (ValueError, KeyError, IndexError, StopIteration, AttributeError):
             self.send({}, 400)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            return
         except Exception:
             self.send({}, 502)
 

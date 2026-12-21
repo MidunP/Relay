@@ -4,6 +4,8 @@ import re
 import time
 import uuid
 
+import addressing
+import signals
 from policies import allowed, greeting, policy
 from scheduling import proposal, schedule_tokens
 
@@ -41,6 +43,8 @@ def predict(t, model):
 
 
 phrases = {
+    "need_slot": "Which slot works for you, morning, afternoon or evening?|Subah, dopahar ya shaam?|सुबह, दोपहर या शाम में से कौन सा समय ठीक है?|காலை, மதியம் அல்லது மாலை எது வசதியாக இருக்கும்?",
+    "need_date": "Which day? Choose today or the next three days, excluding Sunday.|Kaunsa din? Aaj se agle 3 din tak, Sunday chhodkar.|किस दिन आएँ? आज से अगले तीन दिनों में, रविवार छोड़कर।|எந்த நாள்? இன்று முதல் மூன்று நாட்களுக்குள், ஞாயிறு தவிர.",
     "payment_sent": "Payment link requested. Payment is pending.|Link request ho gaya. Payment baaki hai.|भुगतान लिंक का अनुरोध भेजा गया। भुगतान बाकी है।|கட்டண இணைப்பு கோரப்பட்டது. பணம் செலுத்த வேண்டியுள்ளது.",
     "address_update": "Share house number, street, nearby landmark and PIN.|Ghar number, gali, landmark aur PIN bhejiye.|मकान नंबर, गली, पास की निशानी और पिन भेजें।|வீட்டு எண், தெரு, அருகிலுள்ள அடையாளம் மற்றும் அஞ்சல் குறியீட்டை அனுப்பவும்.",
     "prepaid": "Cash unavailable? Switch to prepaid via payment link?|Cash nahi hai? Online payment link chahiye?|नकद नहीं है? ऑनलाइन भुगतान लिंक चाहिए?|பணம் இல்லையா? ஆன்லைன் கட்டண இணைப்பு வேண்டுமா?",
@@ -67,11 +71,11 @@ def log(c, who, text):
     c["events"].append([time.time(), who, text])
 
 
-def handoff(c):
+def handoff(c, reason="Brand policy requires desk review"):
     c.update(state="ops", pending=None)
     if c["lang"] not in policy(c)["languages"]:
         c["lang"] = policy(c)["languages"][0]
-    log(c, "system", "Brand policy requires desk review")
+    log(c, "system", reason)
     log(c, "agent", say(c, "ops"))
 
 
@@ -139,7 +143,8 @@ def acknowledge(c, a):
 
 
 def turn(c, t, model, api):
-    s = t.lower().replace("’", "'").strip(" .!।")
+    clean = signals.normalize(t)
+    s = clean.lower()
     has = lambda pattern: re.search(pattern, s)
     log(c, "customer", t)
 
@@ -167,21 +172,26 @@ def turn(c, t, model, api):
 
     if c["state"] == "blocked":
         return
-    if has(
-        r"^(?:please\s+)?stop\b|\bstop (?:messaging|texting|sending|contacting)|messages? band karo|संदेश बंद|செய்தி அனுப்ப வேண்டாம்|\bunsubscribe\b|do not contact|मैसेज बंद|நிறுத்து"
-    ):
+    if signals.opts_out(s):
         return commit("opt_out", {})
     if c["state"] not in ["waiting", "active"]:
         return
     c["state"] = "active"
-    score, a, l = predict(t, model)
-    scheduling = any(schedule_tokens(s, today()))
+    score, a, l = predict(clean, model)
+    now = today()
+    clause = signals.delivery_clause(s)
+    scheduling = any(schedule_tokens(clause, now))
+    if not scheduling:
+        clause = s
+        scheduling = any(schedule_tokens(s, now))
     if has("[ऀ-ॿ]"):
         c["lang"] = "hi"
     elif has("[஀-௿]"):
         c["lang"] = "ta"
     elif has(r"\b(kal|haan|nahi|hai|parso|bhej|karo)\b"):
         c["lang"] = "hinglish"
+    elif has(r"\b(?:naalai|maalai|kaalai|madhiyam|seri|aama)\b"):
+        c["lang"] = "ta"
     elif score > 0.55:
         c["lang"] = l
     elif has("tomorrow|please|morning|yes|address"):
@@ -190,14 +200,17 @@ def turn(c, t, model, api):
         return handoff(c)
     p = c["pending"]
     c["pending"] = None
-    if re.fullmatch(
-        r"(yes please confirm|yes confirm it|go ahead|book it|ठीक है|जी हाँ|சரி|haan ji|yes|haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|correct|sure)([, ]+(correct|sahi hai|सही है|சரி|please|confirm|do it))?",
-        s,
+    if has(
+        r"wrong (?:phone|number|person|recipient)|not my number|गलत नंबर|गलत नम्बर|தவறான எண்"
     ):
+        return handoff(c, "Recipient mismatch · verify contact")
+    if signals.wants_human(s):
+        return handoff(c, "Customer requested an operator")
+    if signals.confirmed(s):
         if p:
             if (
                 p[0] == "reattempt"
-                and not 0 <= (dt.date.fromisoformat(p[1]["date"]) - today()).days <= 3
+                and not 0 <= (dt.date.fromisoformat(p[1]["date"]) - now).days <= 3
             ):
                 c.pop("date", None)
                 return reply(say(c, "reattempt"))
@@ -206,43 +219,41 @@ def turn(c, t, model, api):
             a = c["topic"]
         else:
             return reply(say(c, c["topic"]))
-    elif has("refund|discount|छूट|தள்ளுபடி|free delivery"):
+    elif has(
+        "refund|discount|cashback|छूट|रिफंड|मुफ्त डिलीवरी|தள்ளுபடி|பணத்தைத் திருப்பி|free (?:delivery|shipping)"
+    ):
         a = "no_promise"
     elif has(r"idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"):
         a = "close_politely"
-    elif has(r"^(no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை)$"):
+    elif has(
+        r"^(?:no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை|not then|i prefer not to|not that time|no thanks|no thank you|no please|that won't work|no that won't work)$"
+    ):
         c.pop("date", None)
         c.pop("slot", None)
+        c["fields"].clear()
         return reply(say(c, c["topic"]))
-    elif has(
-        r"\b(?:do not|don't|never) (?:want to )?(?:cancel|return|send back)|cancel (?:nahi|mat)|रद्द मत|ரத்து வேண்டாம்|don't want prepaid|no prepaid|online nahi|prepaid nahi|can't pay online|don't want to pay online"
-    ):
+    elif signals.conflicts(s, scheduling):
+        c.pop("date", None)
+        c.pop("slot", None)
+        c["fields"].clear()
         c["topic"] = "reattempt"
-        c.pop("date", None)
-        c.pop("slot", None)
-        return reply(say(c, "reattempt"))
-    elif scheduling and has(
-        r"don't want|not |nahi chahiye|வேண்டாம்|नहीं चाहिए|cancel|return it|prepaid|upi"
-    ):
-        c.pop("date", None)
-        c.pop("slot", None)
-        return reply(say(c, "reattempt"))
-    elif has(
-        "cancel|never ordered|not ordered|didn't order|did not order|send it back|return it|do not want|don't want|nahi chahiye|wapas|रद्द|वापस|ரத்து|வேண்டாம்"
-    ):
+        if not allowed(c, c["topic"]):
+            return handoff(c)
+        return reply(say(c, c["topic"]))
+    elif signals.REFUSAL.search(s):
         a = "rto"
-    elif has("upi|online|prepaid|ऑनलाइन|ஆன்லை"):
+    elif signals.PAYMENT.search(s):
         a = "prepaid"
-    elif has(r"\b\d{5,6}\b|landmark|near |के पास|அருகில்") or (
-        c["topic"] == "address_update" and has(r"\d|पास|ke paas")
-    ):
-        a = "address_update"
     elif has("cricket|match|score|मैच|மேட்ச்"):
         a = "redirect"
-    elif scheduling or has(
-        "tomorrow|today|morning|evening|afternoon|subah|shaam|dopahar|सुबह|शाम|दोपहर|நாளை|காலை|மாலை"
+    elif scheduling and not has(
+        r"\b(?:pin|pincode|address|landmark|\d{6})\b|पता|முகவரி"
     ):
         a = "reattempt"
+    elif addressing.HINT.search(s) or (
+        not scheduling and c["topic"] == "address_update" and has(r"\d|पास|ke paas")
+    ):
+        a = "address_update"
     elif score < 0.55 or a in ["rto", "opt_out", "prepaid"]:
         a = "redirect"
     c["action"] = a
@@ -250,6 +261,8 @@ def turn(c, t, model, api):
         c["state"] = "closed"
         return reply(say(c, a))
     if a in ["redirect", "no_promise"]:
+        c.pop("date", None)
+        c.pop("slot", None)
         return reply(
             (say(c, a) + " " if a == "no_promise" else "") + say(c, c["topic"])
         )
@@ -261,40 +274,18 @@ def turn(c, t, model, api):
         c["fields"] = {}
     c["topic"] = a
     if a == "address_update":
-        d = c["fields"]
-        pin = has(r"(?<!\d)\d{5,6}(?!\d)")
-        if pin:
-            d["pincode"] = pin[0]
-        line = re.split(r"\. |। |Full address: |It is ", t)[-1]
-        line = re.split(
-            r",?\s*(?:pincode|pin|पिनकोड|பின்கோடு)?\s*\d{5,6}", line, flags=re.I
-        )[0].strip(" ,")
-        m = re.match(
-            r"(.*?)(?:,?\s+(?:near|landmark)[: ]+|,\s*([^,]+?)\s+(?:ke paas|के पास|அருகில்))(.*)",
-            line,
-            re.I,
-        )
-        landmark = re.match(r"^(?:near|landmark|beside|opposite)[: ]+(.+)", line, re.I)
-        if landmark:
-            d["landmark"] = landmark[1].strip()
-        elif m:
-            if m[1]:
-                d["line1"] = m[1].strip(" ,")
-            d["landmark"] = (m[2] or m[3]).strip(" ,")
-        elif re.search(r"\d", line) and not re.search(r"\d{7,}", t):
-            d["line1"] = line
-        if "pincode" in d and (len(d["pincode"]) != 6 or not api("pin", d["pincode"])):
-            del d["pincode"]
-            return reply(say(c, "bad"))
-        if not all(d.get(k) for k in ("line1", "landmark", "pincode")) or not re.search(
-            r"\d", d["line1"]
-        ):
-            return reply(say(c, a))
-        d = dict(d, city=c["city"])
+        d, prompt = addressing.collect(c["fields"], clean, api)
+        if prompt:
+            return reply(say(c, prompt))
+        d["city"] = c["city"]
         label = ", ".join(d[k] for k in ("line1", "landmark", "city", "pincode"))
     elif a == "reattempt":
-        result = proposal(c, s, today())
+        result = proposal(c, clause, now)
         if not result:
+            if "date" in c and "slot" not in c:
+                return reply(say(c, "need_slot"))
+            if "slot" in c and "date" not in c:
+                return reply(say(c, "need_date"))
             return reply(say(c, a))
         d, label = result
     else:

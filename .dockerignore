@@ -1,6 +1,8 @@
 *
 !Dockerfile
 !server.py
+!addressing.py
+!signals.py
 !tms.py
 !agent.py
 !policies.py
