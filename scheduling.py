@@ -167,10 +167,12 @@ def preferred_delivery(text, now):
 
 # A time mentioned in a constraint is not a request for delivery.
 _UNAVAILABLE = re.compile(
-    r"\b(?:bad (?:idea|day)|on (?:a |my |the )?(?:flight|train)|at (?:the )?(?:dentist|doctor)|"
+    r"\b(?:working late|skip (?:it|this|that)|bad (?:idea|day)|on (?:a |my |the )?(?:flight|train)|at (?:the )?(?:dentist|doctor)|"
+    r"(?:my|our|work) shift|shift (?:start|begin)\w*|locked|fully booked|"
+    r"no ?body|no one|(?:exam|surgery|interview)s?|(?:my|an?|the) (?:test|operation)|"
     r"meeting|appointment|guarantee|by \d|nai (?:rah|ho)|office (?:ja|nikal)|"
     r"not free|won't be home|will be working)\w*\b"
-    r"|बाहर रह|घर पर कोई नहीं|வெளியே இருப்ப|இருக்க மாட்ட|வேலை இருக்கு"
+    r"|ताला लग|परीक्षा|इम्तिहान|कोई नहीं होगा|தேர்வு|பூட்டி|யாரும் இருக்க மாட்ட|मेरी (?:ट्रेन|फ्लाइट)|बाहर रह|घर पर कोई नहीं|வெளியே இருப்ப|இருக்க மாட்ட|வேலை இருக்கு"
 )
 
 

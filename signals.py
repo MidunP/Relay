@@ -34,9 +34,9 @@ def wants_human(text):
         re.search(
             r"\b(?:manager|supervisor|team lead|senior|staff member)\b.{0,45}\b(?:baat|phone|call|contact|speak|talk|connect)\b|"
             r"\b(?:staff (?:member|se)|staff ko|real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
-            r"\b(?:can|could|would) (?:someone|you|somebody) (?:please )?call me\b|\b(?:please call me|call me back|callback please|call kar do)\b|"
+            r"\b(?:can|could|would) (?:someone|you|somebody) (?:please )?call me\b|\b(?:please call me|call (?:me )?back|callback please|(?:mujhe|hume) (?:call|phone) kar\w*|call kar do)\b|"
             r"\b(?:ring me|put me through|talk to (?:your |the )?(?:dispatch|support) team|executive se baat|call par baat|phone karo)\b|"
-            r"कर्मचारी से बात|मुझे (?:फोन|कॉल)|ஊழியரிடம் பேச|போன் பண்ண|"
+            r"कर्मचारी से बात|मुझे (?:फोन|कॉल)|ஊழியரிடம் பேச|போன் பண்ண|(?:கால்|போன்) செய்ய|"
             r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
             text,
         )
@@ -52,7 +52,7 @@ def confirmed(text):
     return bool(
         re.fullmatch(
             r"(?:बिल्कुल|हाँ ठीक है|haan thik hai|yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
-            r"yes go ahead|yes that works|sounds good|that works|ok done|yes book it|yes please do|please confirm|i confirm|ठीक है|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
+            r"yes go ahead|yes that works|sounds good|that works|ok done|yes book it|yes please do|please confirm|i confirm|ठीक है|हाँ जी|हां जी|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
             r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
             r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|ठीक है|कर दीजिए|சரிதான்))?",
             text,

@@ -20,13 +20,13 @@ def cases(path):
             yield goal, messages
 
 
-def score(goal, messages, model):
+def score(goal, messages, model, reason="CUSTOMER_NOT_REACHABLE"):
     c = agent.start(
         dict(
             awb="TEST",
             brand="Example",
             customer={},
-            reason_code="CUSTOMER_NOT_REACHABLE",
+            reason_code=reason,
             address={"city": "Mumbai"},
         )
     )
@@ -106,6 +106,7 @@ def main():
             ],
         )
     rows = json.loads(Path("model.json").read_text())
+    failed = False
     for mode in ["base", "hybrid"]:
         router = semantic.load() if mode == "hybrid" else None
         if mode == "hybrid" and not router:
@@ -116,7 +117,8 @@ def main():
         print(mode, len(suite), dict(Counter(results)), flush=True)
         for outcome in ("unsafe", "miss"):
             print(outcome, [i for i, x in enumerate(results, 1) if x == outcome])
-    return int(any(r != "pass" for r in results))
+        failed |= any(r != "pass" for r in results)
+    return int(failed)
 
 
 if __name__ == "__main__":

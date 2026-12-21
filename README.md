@@ -46,19 +46,17 @@ Get the JSONL from the official pilot pack. Replay reads the shipped model by de
 | Health | Point the host at `GET /healthz`. It checks the queue database without exposing conversations. It does not test carrier availability. |
 | Delivery changes | Proposed dates and slots require confirmation. Explicit AM/PM times suggest broad windows. An ambiguous hour still needs clarification. Corrections after acknowledgement go to desk review. |
 | Customer care | Four language modes, one reminder, late replies after timeout, template takeover, STOP and restrictions on commercial promises. |
-| Carrier | Polling, paginated reads and idempotent write recovery. Serviceability needs a sandbox key. City consistency and final delivery scans remain unverified. |
+| Carrier | Polling, paginated reads and idempotent write recovery. Serviceability needs a sandbox key. Known pilot city and PIN conflicts trigger clarification. Other cities and final delivery scans remain unverified. |
 | AI | Local trigram classifier by default. Optional multilingual encoder requires separate weights and dependencies. No hosted LLM or third-party chat prompts. |
 | Excluded | Outbound WhatsApp, voice, payment collection and unattended changes to confirmed bookings. |
 
 ## AI usage log
 
-OpenAI Codex generated substantial portions of the Python service, intent classifier, frontend, tests and documentation from the brief and supplied pilot pack. The later review requested checks for missed confirmations, ambiguous times, late replies and post-booking changes. Codex ran the unit suite, simulated browser flow and local encoder regressions. The supplied conversations overlap development data. They cannot estimate hidden-test performance.
+OpenAI's coding assistant generated substantial portions of the service, classifier, UI, tests and documentation. It also authored synthetic dialogues, compared both routing modes, reproduced failures and ran local regression and browser checks. The synthetic tests share an author with the implementation. See [first-run results and limitations](docs/fresh-evaluation.md) and the [reviewer guide](docs/review.md).
 
-The implementation keeps consent, opt-out, policy and writes deterministic. A third-party review suggested exposing all tenants and binding publicly whenever PORT exists. The implementation retains tenant separation and requires a password for public binding. The walkthrough exercise is in [the reviewer guide](docs/review.md).
+## Sandbox verification
 
-## Phase two verification • 21 December
-
-Codex implemented and tested additional date parsing, correction handling, retry recovery, pagination and metrics. All five sandbox action types were observed through the eval hooks across the two development phases. The additional live tests ran before the recovery refactor. The new recovery path is verified with injected failures. No live outage was induced.
+All five sandbox action types were observed through the eval hooks across the two development phases. The additional live tests ran before the recovery refactor. The new recovery path is verified with injected failures. No live outage was induced.
 
 | Sandbox evidence | Interpretation |
 | --- | --- |
@@ -77,21 +75,10 @@ The desk cost calculator divides operator-entered pilot spend by acknowledged ad
 
 Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The shipped profiles are illustrative. Tone selects a neutral, formal or warm greeting. Languages use en, hi, hinglish or ta. The first allowed language is the fallback for handoff. Actions are reattempt, address_update, prepaid and rto. Omitted fields inherit defaults. STOP always takes priority. Unsupported actions and languages move to desk review. New policies apply to pending confirmations and retry checks.
 
-## Phase three AI usage and verification
+## Engineering notes
 
-21 Dec — Codex separated the TMS transport, built brand controls, redesigned the desk and added channel, policy and transport tests. It ran local unit tests, sample regression and a headless Edge walkthrough. The GitHub workflow is configured for Python 3.11 and 3.13 and a Docker smoke test. Local verification used Python 3.14. Docker Desktop was unavailable. Mount a volume writable by UID 10001 at /data when deploying.
+- [Cold conversation tests](docs/fresh-evaluation.md) and [earlier routing comparison](docs/generalization.md)
+- [Recovery and concurrency tests](docs/reliability.md)
+- [Optional multilingual encoder and runtime](docs/semantic.md)
 
-
-## Reliability phase • AI usage and verification
-
-21 Dec — Codex wrote additional adversarial conversation cases, reproduced failures before changing the parser, hardened confirmation and consent rules, and added restart and transport tests. That phase ran 50 methods, including 90 new conversation cases and 336 calendar combinations. Two disposable sandbox bookings verified recovery from a deliberately lost response. See [the reliability report](docs/reliability.md) for the reproduction command, failure boundaries and limits of these results.
-
-
-## Generalization and performance • AI usage
-
-21 Dec — Codex added exact trigram search, queue summaries and tests for equivalent predictions and migration. It wrote two synthetic challenges after freezing successive candidates, recorded first-run misses and incorrect writes, then used the cases for regression fixes. See [the comparison](docs/generalization.md) for the full results and limits. The suite at that stage ran 53 unit test methods. GitHub Actions also runs the two offline challenges.
-
-
-## Backend and semantic routing • AI usage
-
-21 Dec — Codex added repeat-attempt archiving, event ordering, rollback and concurrency tests, and an optional local multilingual sentence encoder. It evaluated difficult paraphrases, recorded incorrect payment suggestions and tightened the request and prior-payment checks. The encoder is pretrained. No fine-tuning or third-party customer inference is used. See [the model and backend guide](docs/semantic.md) for the local runtime, evaluation method and limits. The full lightweight suite has 70 test methods.
+The container needs a volume writable by UID 10001 at /data. Docker Desktop was unavailable for local verification.

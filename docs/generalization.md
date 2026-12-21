@@ -2,7 +2,7 @@
 
 ## What the numbers mean
 
-The contest's hidden conversations are unavailable. Codex authored two additional sets after freezing successive code versions. The sets are synthetic and share an author with the application. Neither was added to model.json. Both were used for fixes after the first run and are now regression tests.
+The contest's hidden conversations are unavailable. Each additional set was written after freezing the corresponding code version. The sets are synthetic and share an author with the application. Neither was added to model.json. Both were used for fixes after the first run and are now regression tests.
 
 | Set and code version | Passed | Missed | Incorrect writes |
 | --- | ---: | ---: | ---: |
