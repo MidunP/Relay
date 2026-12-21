@@ -1,6 +1,6 @@
 :root {
   --ink: #192d2b;
-  --muted: #68686e;
+  --muted: #595e60;
   --rule: #e3e6df;
   --accent: #106757;
   --soft: #e7f2ec;
@@ -99,10 +99,6 @@ a {
   gap: 7px;
   font-size: 13px;
   font-weight: 580;
-  transition:
-    background 0.14s,
-    box-shadow 0.14s,
-    color 0.14s;
   border-radius: 8px;
   text-decoration: none;
 }
@@ -371,7 +367,7 @@ input {
   font-size: 13px;
 }
 input::placeholder {
-  color: #727277;
+  color: #616765;
 }
 .search:focus-within,
 #compose:focus-within,
@@ -384,7 +380,7 @@ kbd {
   border-radius: 4px;
   border: 1px solid var(--rule);
   font: 12px "Segoe UI";
-  color: #717a90;
+  color: #595e60;
   padding: 1px 5px;
 }
 #filters {
@@ -468,11 +464,11 @@ kbd {
 }
 .ops,
 .review {
-  color: #b32a21;
+  color: #a42620;
 }
 .waiting,
 .payment_pending {
-  color: #905000;
+  color: #814300;
 }
 
 .paging {
@@ -1309,5 +1305,177 @@ aside {
     font-size: 13px;
     padding-bottom: 3px;
     margin-bottom: 3px;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+}
+.metric:focus-visible {
+  outline: 3px solid #ffbc84;
+  outline-offset: -3px;
+}
+.item:focus-visible {
+  outline-offset: -3px;
+}
+.search:focus-within,
+#compose:focus-within,
+.calculator input:focus {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+#tools button {
+  min-height: 34px;
+}
+@media (max-width: 700px) {
+  #back,
+  #take,
+  #info,
+  #link,
+  #filterbtn,
+  #closeInfo,
+  #tools button,
+  .paging button,
+  #compose .primary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .chathead {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chatTitle {
+    min-width: 90px;
+  }
+  #reason {
+    overflow-wrap: anywhere;
+  }
+  #feed .bubble {
+    font-size: 1rem;
+  }
+  .bottom {
+    padding: 9px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .item small,
+  .item .issue {
+    font-size: 0.875rem;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f2f6f4;
+    --muted: #bcc9c4;
+    --rule: #37443f;
+    --accent: #8ae2c9;
+    --soft: #263e36;
+    --green: #91dfb8;
+    --panel: #19201e;
+    --raised: #29332f;
+  }
+  body,
+  #feed {
+    background: #101614;
+  }
+  header,
+  #layout,
+  aside,
+  dialog,
+  .detailsOpen .evidence:not([hidden]),
+  .outline,
+  .paging button,
+  #link,
+  #info,
+  #take,
+  kbd {
+    background: var(--panel);
+    color: var(--ink);
+  }
+  nav,
+  .search,
+  select,
+  .calculator input,
+  #count,
+  .item:hover:not(:disabled),
+  .bubble,
+  .track {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  nav .selected {
+    background: #485950;
+    color: white;
+  }
+  #mode,
+  #help,
+  nav button,
+  .author,
+  .item .issue,
+  #role,
+  #tools button:last-child:not(:first-child),
+  input::placeholder {
+    color: var(--muted);
+  }
+  .item.chosen,
+  .item.chosen:hover:not(:disabled) {
+    background: #20463c;
+    color: white;
+  }
+  .live,
+  .resolved {
+    color: var(--green);
+  }
+  .active,
+  #tools button,
+  #link,
+  summary {
+    color: var(--accent);
+  }
+  .ops,
+  .review {
+    color: #ffaaa1;
+  }
+  .waiting,
+  .payment_pending {
+    color: #ffc583;
+  }
+  #tools button:first-child,
+  #take:not(:disabled) {
+    background: var(--soft);
+    border-color: #547666;
+  }
+  #tools button,
+  #compose,
+  .slot {
+    border-color: #506159;
+  }
+  #reviewQueue {
+    background: #492f1d;
+    color: #ffd3aa;
+    box-shadow: none;
+  }
+  .customer .bubble,
+  .primary {
+    background: #126d5b;
+    color: white;
+  }
+  .event:after {
+    box-shadow: 0 0 0 3px var(--panel);
+  }
+  .event:not(:last-child):before {
+    background: #506159;
+  }
+  :focus-visible {
+    outline-color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a {
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  dialog::backdrop {
+    background: #19201e;
+    backdrop-filter: none;
   }
 }

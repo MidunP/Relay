@@ -42,6 +42,37 @@ def replay(turns, reason="CUSTOMER_NOT_REACHABLE"):
 
 @patch("agent.today", return_value=MONDAY)
 class NewConversations(unittest.TestCase):
+    def test_explicit_replacements_require_fresh_confirmation(self, _):
+        for text in [
+            "tomorrow morning, make that evening",
+            "kal subah nahi kal shaam",
+            "कल सुबह नहीं कल शाम",
+            "நாளை காலை வேண்டாம் நாளை மாலை",
+        ]:
+            with self.subTest(text=text):
+                c, writes = replay([text])
+                self.assertEqual(writes, [])
+                self.assertEqual(c["pending"][1]["slot"], "evening")
+                _, writes = replay([text, "yes"])
+                self.assertEqual(len(writes), 1)
+                self.assertEqual(writes[0][1]["date"], "2026-12-22")
+                self.assertEqual(writes[0][1]["slot"], "evening")
+
+    def test_rejected_slots_cannot_be_revived(self, _):
+        for text in [
+            "tomorrow morning is inconvenient",
+            "tomorrow evening is no good",
+            "kal subah mushkil hai",
+            "कल सुबह मुश्किल है",
+            "நாளை காலை சிரமம்",
+            "tomorrow morning, actually evening or afternoon",
+            "tomorrow morning, make that evening if I am home",
+        ]:
+            with self.subTest(text=text):
+                c, writes = replay(["tomorrow morning", text, "yes"])
+                self.assertFalse(writes)
+                self.assertIsNone(c["pending"])
+
     def test_positive(self, _):
         for text, confirmation, offset, slot in [
             ("tmrw eve", "yep", 1, "evening"),

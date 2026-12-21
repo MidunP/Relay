@@ -427,6 +427,175 @@
       footer:empty {
         display: none;
       }
+
+      :root {
+        color-scheme: light dark;
+        --focus: #006655;
+        --line: #dbdfdc;
+        --field: #f1f3f1;
+        --selection: #fff;
+      }
+      fieldset {
+        border: none;
+        padding: 0;
+        margin: 18px 0;
+        min-width: 0;
+      }
+      legend {
+        font-size: 14px;
+        font-weight: 600;
+        padding: 0;
+        margin: 0 0 8px;
+      }
+      fieldset .options {
+        background: var(--field);
+        padding: 4px;
+        border-radius: 13px;
+        gap: 4px;
+        margin: 0;
+      }
+      fieldset .options button {
+        min-height: 44px;
+        flex: 1 1 72px;
+        overflow-wrap: anywhere;
+        padding: 7px 4px;
+        line-height: 1.3;
+        background: transparent;
+        color: inherit;
+        border: 0;
+        border-radius: 10px;
+        font-weight: 500;
+        font-size: 14px;
+      }
+      fieldset .options button[aria-pressed="true"] {
+        background: var(--selection);
+        color: var(--focus);
+        box-shadow: 0 1px 4px #0002;
+        outline: 1px solid currentColor;
+        font-weight: 650;
+      }
+      fieldset .options button[aria-pressed="true"]:focus-visible,
+      button:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      header button:focus-visible {
+        outline-color: #fff;
+      }
+      output {
+        display: block;
+        font-size: 14px;
+        text-align: center;
+        margin: 15px 0;
+        font-weight: 500;
+      }
+      #sheet {
+        max-height: 92dvh;
+        overflow: auto;
+      }
+      #sheet .primary,
+      #about,
+      #close,
+      form button,
+      #tools button {
+        min-height: 44px;
+        min-width: 44px;
+      }
+      #sheet .primary {
+        font-size: 16px;
+        min-height: 48px;
+      }
+      form:focus-within {
+        box-shadow: 0 0 0 2px var(--focus);
+      }
+      input::placeholder {
+        color: #656b69;
+      }
+      @media (max-width: 550px) {
+        #sheet:has(fieldset) {
+          margin: auto auto 0;
+          width: 100%;
+          max-width: none;
+          border-radius: 23px 23px 0 0;
+          padding: 20px 18px max(22px, env(safe-area-inset-bottom));
+        }
+        .row p {
+          font-size: 1rem;
+        }
+        .row > div {
+          max-width: 87%;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --focus: #8ae2c9;
+          --field: #121716;
+          --selection: #30483f;
+          --line: #47534e;
+        }
+        body {
+          background: #0c1110;
+          color: #f2f6f4;
+        }
+        main,
+        section {
+          background: #141a18;
+        }
+        .package,
+        dialog,
+        .heading button {
+          background: #202925;
+          color: inherit;
+          border-color: var(--line);
+        }
+        .row p {
+          background: #29332f;
+        }
+        .customer p,
+        form button,
+        #tools button:first-child,
+        .primary {
+          background: #126d5b;
+          color: white;
+        }
+        .row b,
+        #tools button,
+        #tools .optOut:first-child {
+          color: var(--focus);
+        }
+        small,
+        footer,
+        time,
+        input::placeholder {
+          color: #bcc9c4;
+        }
+        .slot,
+        form,
+        #tools,
+        #tools button {
+          border-color: var(--line);
+        }
+        #tools button:not(:first-child),
+        #tools .optOut:first-child {
+          background: transparent;
+        }
+        #state {
+          color: #ffc693;
+        }
+        #state.done {
+          background: #234537;
+          color: #aff3d3;
+        }
+        input {
+          color: inherit;
+        }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        dialog::backdrop {
+          background: #171d1b;
+          backdrop-filter: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -516,7 +685,7 @@
       </form>
       <footer>Connecting…</footer>
     </main>
-    <dialog id="sheet">
+    <dialog id="sheet" aria-labelledby="title">
       <div class="heading"><span id="title"></span><button aria-label="Close" id="close">×</button></div>
       <div id="content"></div>
     </dialog>
@@ -578,7 +747,23 @@
         openSheet(dateTitle());
         const days = make("div", "", "options"),
           slots = make("div", "", "options");
-        $("content").append(days, slots);
+        function group(controls, label) {
+          const field = make("fieldset");
+          field.append(make("legend", label), controls);
+          return field;
+        }
+        const preview = make("output");
+        preview.textContent = t(
+          "You’ll confirm in the chat.",
+          "Chat mein confirm karein.",
+          "चैट में पुष्टि करें।",
+          "அரட்டையில் உறுதிசெய்யவும்.",
+        );
+        $("content").append(
+          group(days, t("Delivery day", "Delivery ka din", "डिलीवरी का दिन", "டெலிவரி நாள்")),
+          group(slots, t("Time of day", "Samay", "समय", "நேரம்") + " · IST"),
+          preview,
+        );
         const next = action(
           $("content"),
           t("Request this time", "Request bhejein", "अनुरोध भेजें", "கோரிக்கை அனுப்பு"),
@@ -593,12 +778,18 @@
         function select(group, btn) {
           for (const item of group.children) item.setAttribute("aria-pressed", item === btn);
           next.disabled = !(date && slot);
+          if (!next.disabled) preview.textContent = dayLabel(new Date(date)) + " · " + slot;
+        }
+        function choice(parent, label, fn) {
+          const button = action(parent, label, fn);
+          button.setAttribute("aria-pressed", "false");
+          return button;
         }
         const today = new Date().toLocaleDateString("sv-SE", tz);
         for (let i = 0; i <= 3; i++) {
           const d = new Date(Date.parse(today) + 86400000 * i);
           if (!d.getUTCDay()) continue;
-          const btn = action(days, dayLabel(d), () => {
+          const btn = choice(days, dayLabel(d), () => {
             date = d.toISOString().slice(0, 10);
             select(days, btn);
           });
@@ -609,7 +800,7 @@
           "सुबह दोपहर शाम",
           "காலை மதியம் மாலை",
         ).split(" ")) {
-          const btn = action(slots, name, () => {
+          const btn = choice(slots, name, () => {
             slot = name;
             select(slots, btn);
           });

@@ -206,7 +206,10 @@ function queue(data, chosen) {
     );
     item.append(detail);
     item.onclick = async () => {
-      if (await load(c.id)) document.body.classList.add("open");
+      if (await load(c.id)) {
+        document.body.classList.add("open");
+        if (matchMedia("(max-width:700px)").matches) $("back").focus();
+      }
     };
     item.onkeydown = (e) => {
       if (["ArrowDown", "ArrowUp"].includes(e.key)) {
@@ -525,7 +528,10 @@ $("create").onsubmit = async (e) => {
     $("filters").hidden = true;
     $("filterbtn").setAttribute("aria-expanded", "false");
     page = 1;
-    if (await load(c.id)) document.body.classList.add("open");
+    if (await load(c.id)) {
+      document.body.classList.add("open");
+      if (matchMedia("(max-width:700px)").matches) $("back").focus();
+    }
     $("dialog").close();
   } catch {
     $("dialog").close();
@@ -557,15 +563,42 @@ $("deskTab").onclick =
       $("filterbtn").classList.remove("on");
       flip(1);
     };
-$("back").onclick = () => document.body.classList.remove("open", "detailsOpen");
-$("info").onclick = () => document.body.classList.add("detailsOpen");
-$("closeInfo").onclick = () => document.body.classList.remove("detailsOpen");
+const inspector = document.querySelector(".evidence");
+function setInspector(open) {
+  const wasOpen = document.body.classList.contains("detailsOpen");
+  document.body.classList.toggle("detailsOpen", open);
+  $("info").setAttribute("aria-expanded", String(open));
+  if (open) $("closeInfo").focus();
+  else if (wasOpen) $("info").focus();
+}
+$("back").onclick = () => {
+  setInspector(false);
+  document.body.classList.remove("open");
+  document.querySelector(".chosen")?.focus();
+};
+$("info").onclick = () => setInspector(true);
+$("closeInfo").onclick = () => setInspector(false);
+matchMedia("(max-width:1050px)").addEventListener("change", () => setInspector(false));
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".evidence,#info")) document.body.classList.remove("detailsOpen");
+  if (!e.target.closest(".evidence,#info")) setInspector(false);
 });
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
-  if (e.key === "Escape") document.body.classList.remove("detailsOpen");
+  if (document.body.classList.contains("detailsOpen")) {
+    if (e.key === "Escape") setInspector(false);
+    if (e.key === "Tab") {
+      const controls = [...inspector.querySelectorAll("button,summary")].filter(
+        (el) => el.getClientRects().length,
+      );
+      const first = controls[0],
+        last = controls.at(-1);
+      if (document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    }
+    return;
+  }
   if (e.key === "/" && !e.target.matches("input,select")) {
     e.preventDefault();
     $("back").click();

@@ -9,7 +9,7 @@ import addressing
 import semantic
 import signals
 from policies import allowed, greeting, policy
-from scheduling import preferred_delivery, proposal, schedule_tokens
+from scheduling import corrected_slot, preferred_delivery, proposal, schedule_tokens
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -225,6 +225,7 @@ def turn(c, t, model, api):
     c["state"] = "active"
     score, a, l = predict(clean, model)
     now = today()
+    s = corrected_slot(s, now)
     clause = signals.delivery_clause(s)
     clause, tokens = preferred_delivery(clause, now)
     if clause != s and not any(tokens):

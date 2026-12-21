@@ -96,6 +96,37 @@ def schedule_tokens(s, now):
     return days, {i for i, p in enumerate(SLOTS) if re.search(p, s)}
 
 
+# Only rewrite a complete correction, never a fragment of a longer request.
+# Keep the day unless the customer explicitly supplies a replacement day.
+_RELATIVE_DAY = "|".join(pattern for _, pattern in DAYS)
+_SLOT = "|".join(SLOTS)
+_CORRECTION = re.compile(
+    rf"(?P<day>{_RELATIVE_DAY}) (?P<first>{_SLOT}),? "
+    r"(?:actually|make that|i mean|nahi|nhi|नहीं|வேண்டாம்|இல்லை),? "
+    rf"(?:(?P<new_day>{_RELATIVE_DAY}) )?(?P<second>{_SLOT})(?: please)?"
+)
+_REJECTED_TIME = re.compile(
+    r"\b(?:inconvenient|unsuitable|unworkable|no good|no go|does not suit|"
+    r"won't suit|does not work|not feasible|clashes|can't make it|"
+    r"mushkil|muskil|mana hai|possible nai|nahi chalega)\b"
+    r"|मुश्किल|असुविधा|संभव नहीं|ठीक नहीं|சிரமம்|சிரமமாக|வசதியில்லை|சரிப்படாது|முடியல"
+)
+
+
+def corrected_slot(text, now):
+    """Resolve explicit time-only corrections before classifying refusal words."""
+    correction = _CORRECTION.fullmatch(text)
+    if correction:
+        day = correction["new_day"] or correction["day"]
+        replacement = day + " " + correction["second"]
+        tokens = schedule_tokens(replacement, now)
+        if tokens != schedule_tokens(
+            correction["day"] + " " + correction["first"], now
+        ):
+            return replacement
+    return text
+
+
 def preferred_delivery(text, now):
     """Use an explicit replacement only if it fully specifies the new slot."""
     preferred, separator, rejected = text.partition(" instead of ")
@@ -118,7 +149,8 @@ def proposal(c, s, now, tokens=None):
     s = re.sub(r"\bnahi (?:tha|thi|the)\b", "", s)
     s = re.sub(r"\bbefore i (?:go|head) out\b", "", s)
     ambiguous = (
-        len(days) > 1
+        _REJECTED_TIME.search(s)
+        or len(days) > 1
         or len(slots) > 1
         or re.search(
             r"\b(?:not|never|instead of|except|avoid|don't|dont|won't|wont|can't|cant|cannot|doesn't|doesnt|unavailable|miss|no longer|unlikely|bad time|too early|too late|impossible|travelling|traveling|out|away|busy|on vacation|absent|next|nahi|nhi|mat|or|at \d+|between|before \d+|after \d+)\b|नहीं|मत |வேண்டாம்|வராதீர்கள்|முடியாது|இல்லை|போகிறேன்|வரவேண்டாம்|\b\d{1,2}[:./]\d{1,2}|\b\d+\s*(?:am|pm)\b",
