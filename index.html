@@ -9,138 +9,45 @@
   </head>
   <body>
     <header>
-      <div class="wrap bar">
-        <div class="logo">
-          <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="10" fill="#153d39" />
-            <path
-              d="M8 27V9h12a6 6 0 0 1 0 12h-5l9 7M8 15h6"
-              fill="none"
-              stroke="white"
-              stroke-width="3.6"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-            /></svg
-          >Relay
-        </div>
-        <nav>
-          <button class="selected" id="deskTab">Rescue desk</button
-          ><button id="analytics">Analytics</button>
-        </nav>
-        <div class="right">
-          <button id="mode" aria-label="Connection details"><i></i><span>Connecting</span></button
-          ><span class="sep"></span
-          ><button
-            id="help"
-            aria-label="Help and shortcuts"
-            title="Help and shortcuts"
-            data-icon="help"
-          ></button
-          ><span class="avatar">OP</span>
-        </div>
+      <div class="logo">
+        <svg
+          class="symbol"
+          width="34"
+          height="30"
+          viewBox="0 0 40 32"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M10 2H29C43 2 41 19 30 21L36 30H24L15 15H27C31 15 31 10 28 10H5Z" />
+          <path d="M5 15H12L17 23L13 30H0L9 15Z" /></svg
+        >Relay
+      </div>
+      <nav>
+        <button class="selected" id="deskTab" data-icon="inbox">Inbox</button
+        ><button id="analytics" data-icon="stats">Analytics</button>
+      </nav>
+      <div class="right">
+        <button id="mode" aria-label="Connection details"><i></i><span>Connecting</span></button>
+        <button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
+          <span id="sync" role="status">Syncing</span>
+        </button>
+        <button
+          id="help"
+          aria-label="Help and shortcuts"
+          title="Help and shortcuts"
+          data-icon="help"
+        ></button
+        ><span class="avatar">OP</span>
       </div>
     </header>
-    <main class="wrap">
-      <div class="line heading">
-        <div class="headingText">
-          <h1>Delivery rescue</h1>
-          <span class="live"><i></i>Live</span>
-        </div>
-        <div class="line">
-          <button id="reviewQueue" hidden></button
-          ><button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
-            <span id="sync" role="status">Syncing</span>
-          </button>
-          <button id="new" class="primary" data-icon="plus" hidden>New case</button>
-        </div>
-      </div>
+    <main>
       <div id="notice" role="alert"></div>
-      <div class="overview">
-        <section id="metrics" aria-label="Pilot metrics"></section>
-        <svg class="route" viewBox="0 0 470 150" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
-          <defs>
-            <pattern id="windows" width="10" height="10" patternUnits="userSpaceOnUse">
-              <path d="M3 2v4" stroke="#93bfb0" stroke-width="3" />
-            </pattern>
-            <g id="tree">
-              <path d="M0 0Q-3-39 6-65" stroke="#122f31" stroke-width="4" fill="none" />
-              <path
-                fill="#122f31"
-                d="M6-65q-22-17-36 4 16-7 31-1-22 0-21 25 7-15 24-22-11 13-3 28 1-18 7-27 14 8 16 21 5-15-11-26 17 1 25 10-5-21-26-15 8-10 19-13-17-3-25 12-6-15-22-15 12 6 22 19"
-              />
-            </g>
-          </defs>
-          <circle cx="329" cy="74" r="56" fill="#ffc878" />
-          <path d="M62 101Q125 33 197 71T312 80Q411 29 470 46V132H62" fill="#337269" />
-          <path
-            d="M138 110V70h18v-9h16v49h8V44h9v-8h16v9h7v54h19V63h25v42h18V80h17v19h62V51h18V33h16v61h12V61h33V42h42v85H132"
-            fill="#549487"
-          />
-          <path
-            fill="url(#windows)"
-            d="M182 50h27v51h-27zm51 17h21v30h-21zm142-29h10v49h-10zm29 30h23v27h-23z"
-          />
-          <path
-            fill="#21514c"
-            d="M70 121V95h42V79h19v43h20V89h57v27h39V95h40V76h10v-9h7v9h7V59q0-7 11-14 11 7 11 14v17h7v-9h7v9h9v26h28V83h38V63h60v71H70"
-          />
-          <path d="M317 103V87q5-12 11 0v16" fill="#efb870" />
-          <path
-            fill="#112f32"
-            d="M0 133q38-4 54-22t41 2q24-32 56 1 45-21 88 7h84q27-33 56-14 39-40 91-9v54H0"
-          />
-          <use href="#tree" transform="translate(138 123) scale(.75)" />
-          <use href="#tree" transform="translate(424 121) scale(1.22)" />
-          <use href="#tree" transform="translate(383 118) scale(.64)" />
-          <path d="M33 129h437M195 144h275" stroke="#498178" stroke-width="2" />
-          <path stroke="#fdd39d" stroke-width="2" stroke-dasharray="26 17" d="M109 137h349" />
-          <path
-            d="M229 26q5-4 10 2 4-7 10-5m-32-6q4-3 7 1 3-5 7-4"
-            stroke="#c6e0d2"
-            stroke-width="2"
-            fill="none"
-          />
-          <g transform="translate(202 70) scale(1.05)">
-            <g id="courier">
-              <rect x="0" y="0" width="74" height="44" rx="4" fill="#ff7946" />
-              <path fill="#ffaf71" d="M77 11h18q4 0 6 4l10 16v14H77z" />
-              <path fill="#173f40" d="M82 15h12q3 0 4 3l6 10H82z" />
-              <path fill="#a1d4c6" d="M83 16h9l-8 11h-1z" />
-              <path stroke="#fff2ce" stroke-width="4" d="M105 37h6" />
-              <path stroke="#143033" stroke-width="5" d="M1 45h112" />
-              <path
-                d="M27 32V12h13a6 6 0 0 1 0 12h-6l10 9M27 18h6"
-                fill="none"
-                stroke="#fff9e9"
-                stroke-width="4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <g fill="#102c30" stroke="#102c30" stroke-width="2">
-                <circle cx="18" cy="46" r="10" />
-                <circle cx="91" cy="46" r="10" />
-              </g>
-              <g fill="#eddcbd">
-                <circle cx="18" cy="46" r="5" />
-                <circle cx="91" cy="46" r="5" />
-              </g>
-            </g>
-          </g>
-        </svg>
-      </div>
       <div id="layout">
         <aside>
           <div class="pad">
             <div class="line">
-              <h2>Shipment queue</h2>
-              <span id="count"></span
-              ><button
-                id="filterbtn"
-                data-icon="filter"
-                aria-label="Filter by status"
-                title="Filter by status"
-                aria-expanded="false"
-              ></button>
+              <h1>Shipments</h1>
+              <span id="count"></span><button id="new" data-icon="plus" hidden>New case</button>
             </div>
             <div class="controls">
               <label class="search"
@@ -152,12 +59,23 @@
                   aria-label="Search shipments"
                 /><kbd>/</kbd></label
               >
+              <button
+                id="filterbtn"
+                data-icon="filter"
+                aria-label="Filter by status"
+                title="Filter by status"
+                aria-expanded="false"
+              ></button>
               <div id="filters" hidden>
                 <select id="filter" aria-label="Status">
                   <option value="">All statuses</option></select
                 ><button id="clear">Reset</button>
               </div>
             </div>
+          </div>
+          <div class="tabs">
+            <button id="all" aria-pressed="true">All shipments</button
+            ><button id="reviewQueue">Needs review</button>
           </div>
           <div id="queue"></div>
           <div class="line paging">
@@ -207,6 +125,41 @@
               <h2>Shipment details</h2>
               <button id="closeInfo" aria-label="Close details" data-icon="x"></button>
             </div>
+            <div class="labelCard">
+              <svg class="parcel" viewBox="0 0 130 120" aria-hidden="true">
+                <path fill="#000" opacity=".07" d="M0 85 56 66 126 87 66 115Z" />
+                <path fill="#d79c60" d="M14 32 66 53V111L14 86Z" />
+                <path fill="#b87642" d="M66 53 116 32V87L66 111Z" />
+                <path fill="#efc48e" d="M14 32 66 10 116 32 66 55Z" />
+                <path fill="#fbe0b4" d="M34 23 46 18 97 40 85 46Z" />
+                <path fill="#dfab74" d="M85 46 97 40V59L94 58 92 62 89 61 85 65Z" />
+                <path
+                  d="M39 20 91 43M14 33 66 56 116 33M66 56V110"
+                  stroke="#784120"
+                  stroke-opacity=".35"
+                  fill="none"
+                />
+                <g transform="matrix(.9 .41 0 1 20 45)">
+                  <rect width="34" height="28" rx="1" fill="#fff9eb" />
+                  <path d="M4 4h15M4 7h10M23 5h7M4 11h25" stroke="#675442" stroke-width="1.5" />
+                  <path d="M5 15v9m3-9v9m6-9v9m6-9v9m6-9v9m4-9v9" stroke="#2c261e" stroke-width="1.5" />
+                  <path d="M11 15v9m12-9v9" stroke="#2c261e" stroke-width="3" />
+                </g>
+                <g transform="matrix(.9 -.44 0 1 91 72)">
+                  <rect width="21" height="17" fill="#ff682e" />
+                  <path
+                    d="M4 14h13M7 12V4L4 7m3-3 3 3m4 5V4l-3 3m3-3 3 3"
+                    stroke="#573720"
+                    stroke-width="1.5"
+                    fill="none"
+                  />
+                </g>
+              </svg>
+              <div>
+                <small>WAYBILL</small><button id="waybill" title="Copy waybill"></button
+                ><span id="carrier"></span>
+              </div>
+            </div>
             <div id="facts"></div>
           </div>
           <div class="pad activity">
@@ -247,6 +200,7 @@
         <h2>Rescue analytics</h2>
         <button class="dismiss" data-icon="x" aria-label="Close analytics"></button>
       </div>
+      <section id="metrics" aria-label="Pilot metrics"></section>
       <p id="period"></p>
       <div id="breakdown"></div>
       <h3>Cost per provisional rescue</h3>

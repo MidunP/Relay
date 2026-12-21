@@ -59,6 +59,9 @@ function cost() {
 }
 $("spend").oninput = cost;
 const paths = {
+  inbox: "M3 13 6 4h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l2 3h4l2-3h5",
+  stats: "M4 20v-7m7 7V4m7 16V9",
+
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3v.1",
   refresh: "M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8m-1 6a9 9 0 0 0 17 2",
   plus: "M12 4v16M4 12h16",
@@ -104,12 +107,12 @@ function metrics(m, a) {
   ];
   $("metrics").replaceChildren(
     ...cards.map(([label, value, hint]) => {
-      const el = node("button", "", "metric");
+      const el = node("div", "", "metric");
 
       const head = node("span", label, "label");
 
       el.append(head, node("strong", value), node("small", hint));
-      el.onclick = showReport;
+
       return el;
     }),
   );
@@ -140,6 +143,24 @@ function metrics(m, a) {
     }
   }
   if (a.series.length) {
+    const trend = node("div", "", "trend");
+    const peak = Math.max(1, ...a.series.map((row) => row[0]));
+    for (const [contacts, resolved] of a.series) {
+      const group = node("div", "", "periodBar");
+      group.title = contacts + " contacted, " + resolved + " resolved";
+      const bar = node("div");
+      bar.style.height = (100 * contacts) / peak + "%";
+      const portion = node("span");
+      portion.style.height = (100 * resolved) / Math.max(contacts, 1) + "%";
+      bar.append(portion);
+      group.append(bar);
+      trend.append(group);
+    }
+    $("breakdown").prepend(
+      node("h3", "Contacted and resolved"),
+      node("small", "Each bar shows contacts. The orange section shows how many were resolved."),
+      trend,
+    );
     const details = node("details"),
       table = node("table");
     details.append(node("summary", "View chart values"), table);
@@ -170,14 +191,19 @@ function tag(c) {
   return node("em", states[c.state], "tag " + c.state);
 }
 let lastQueue = "";
+function openConversation() {
+  document.body.classList.add("open");
+  if (matchMedia("(max-width:700px)").matches) {
+    $("back").focus({ preventScroll: true });
+    $("feed").scrollTop = $("feed").scrollHeight;
+  }
+}
 function queue(data, chosen) {
   page = data.page;
   const reviewCount = data.analytics.states.ops || 0;
   const reviewing = $("filter").value === "ops";
-  $("reviewQueue").hidden = !reviewCount && !reviewing;
-  $("reviewQueue").textContent = reviewing
-    ? "All shipments"
-    : reviewCount + (reviewCount === 1 ? " needs review" : " need review");
+  $("reviewQueue").replaceChildren("Needs review", node("span", reviewCount));
+  $("all").setAttribute("aria-pressed", String(!$("filter").value));
   $("reviewQueue").setAttribute("aria-pressed", String(reviewing));
   $("mode").querySelector("span").textContent = data.simulation ? "Demo workspace" : "TMS sandbox";
   $("environment").textContent =
@@ -189,13 +215,13 @@ function queue(data, chosen) {
   $("prev").disabled = page <= 1;
   $("next").disabled = page >= data.pages;
   $("empty").hidden = !!chosen;
-  const key = JSON.stringify([data.items, chosen]);
+  const key = JSON.stringify([data.items, chosen, matchMedia("(max-width:700px)").matches]);
   if (lastQueue === key) return;
   const focus = document.activeElement.dataset.shipment;
   const items = data.items.map((c) => {
     const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
     item.dataset.shipment = c.id;
-    item.setAttribute("aria-pressed", chosen === c.id);
+    if (!matchMedia("(max-width:700px)").matches) item.setAttribute("aria-pressed", chosen === c.id);
     const line = node("div", "", "line"),
       detail = node("div", "", "data");
     line.append(node("b", c.brand), tag(c));
@@ -204,11 +230,12 @@ function queue(data, chosen) {
       node("div", reasons[c.reason] || c.reason, "issue"),
       node("small", c.awb + " · " + (languages[c.lang] || c.lang)),
     );
-    item.append(detail);
+    const monogram = node("span", Array.from(c.brand)[0]?.toUpperCase() || "·", "monogram");
+    monogram.setAttribute("aria-hidden", "true");
+    item.append(monogram, detail);
     item.onclick = async () => {
       if (await load(c.id)) {
-        document.body.classList.add("open");
-        if (matchMedia("(max-width:700px)").matches) $("back").focus();
+        openConversation();
       }
     };
     item.onkeydown = (e) => {
@@ -225,6 +252,20 @@ function queue(data, chosen) {
 }
 function evidence(c) {
   const facts = node("dl");
+  $("carrier").textContent = c.brand;
+  const copy = $("waybill");
+  copy.replaceChildren(c.awb, icon("copy"));
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(c.awb);
+      if (current?.id === c.id) copy.replaceChildren(c.awb, icon("check"));
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(copy);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    }
+  };
   const ack = c.events.some((e) => e[1] === "system" && e[2].startsWith("Acknowledged"));
   const status = c.retry
     ? "Retry pending"
@@ -236,7 +277,6 @@ function evidence(c) {
           : "Simulated acknowledgement"
         : "No acknowledgement";
   for (const [label, value, name] of [
-    ["AWB", c.awb, "package"],
     ["Language", languages[c.lang], "globe"],
     ["Issue", reasons[c.reason] || c.reason, "info"],
     ["Write status", status, "refresh"],
@@ -249,20 +289,6 @@ function evidence(c) {
     dt.prepend(icon(name));
     row.append(dt, dd);
     facts.append(row);
-    if (label === "AWB" && navigator.clipboard) {
-      const copy = node("button", value);
-      copy.append(icon("copy"));
-      copy.title = "Copy AWB";
-      copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          copy.replaceChildren(value, icon("check"));
-        } catch {
-          dd.textContent = value;
-        }
-      };
-      dd.replaceChildren(copy);
-    }
   }
   const policy = node("details");
   policy.open = !!$("facts").querySelector("details[open]");
@@ -325,6 +351,9 @@ function conversation(c) {
   const article = document.querySelector("article");
   article.hidden = document.querySelector(".evidence").hidden = !c;
   if (current?.revision !== c?.revision || current?.id !== c?.id) $("msg").value = "";
+  const feed = $("feed");
+  const position = feed.scrollTop;
+  const follow = busy || current?.id !== c?.id || feed.scrollHeight - position - feed.clientHeight < 48;
   current = c;
   if (!c) {
     document.body.classList.remove("open", "detailsOpen");
@@ -335,7 +364,7 @@ function conversation(c) {
   if (next === signature) return;
   signature = next;
   $("title").replaceChildren(c.brand, tag(c));
-  $("reason").textContent = c.awb + " · " + (reasons[c.reason] || c.reason);
+  $("reason").textContent = (reasons[c.reason] || c.reason) + " · " + languages[c.lang];
   $("link").hidden = !c.chat;
   if (c.chat) $("link").href = "/chat/" + c.chat;
   else $("link").removeAttribute("href");
@@ -387,14 +416,31 @@ function conversation(c) {
     const bubble = node("div", text, "bubble");
     if (w === "agent" && /^\d{4}-\d\d-\d\d \S+ — /.test(t)) {
       const [when, ...rest] = text.split("\n");
-      bubble.replaceChildren(node("strong", when, "slot"), rest.join("\n"));
+      const badge = node("span", "", "calendar");
+      const date = new Date(t.slice(0, 10));
+      badge.append(
+        node("small", date.toLocaleString("en-GB", { ...tz, month: "short" })),
+        node("b", date.getUTCDate()),
+      );
+      badge.setAttribute("aria-hidden", "true");
+      const summary = node("div", "", "slot");
+      const description = node("div");
+      const [day, period] = when.split(" · ");
+      description.append(node("strong", day), node("span", period + " · IST"));
+      summary.append(badge, description);
+      bubble.replaceChildren(summary, rest.join("\n"));
     }
     wrap.append(author, bubble);
+    if (w === "agent") {
+      const avatar = node("span", "", "agentMark");
+      avatar.append(document.querySelector(".logo svg").cloneNode(true));
+      el.append(avatar);
+    }
     el.append(wrap);
     messages.push(el);
   }
   $("feed").replaceChildren(...messages);
-  $("feed").scrollTop = $("feed").scrollHeight;
+
   const human = c.state === "human";
   const simulate = !c.live && ["waiting", "active"].includes(c.state);
   $("role").replaceChildren(
@@ -432,6 +478,7 @@ function conversation(c) {
     button.onclick = () => act(human ? "desk" : "messages", value);
     $("tools").append(button);
   }
+  feed.scrollTop = follow ? feed.scrollHeight : position;
 }
 async function request(path, body) {
   const response = await fetch(
@@ -457,13 +504,13 @@ async function load(want = current?.id) {
     queue(data, target?.id);
     conversation(detail);
     $("sync").textContent = "Synced " + new Date().toLocaleTimeString("en-GB");
-    document.querySelector(".live").textContent = "●  Live";
+    $("mode").classList.remove("offline");
     $("layout").inert = false;
     return detail?.id === want;
   } catch {
     if (n === sequence) {
       $("sync").textContent = "Disconnected · retrying";
-      document.querySelector(".live").textContent = "Offline";
+      $("mode").classList.add("offline");
       $("layout").inert = true;
     }
   }
@@ -499,8 +546,8 @@ $("reviewQueue").onclick = () => {
   const filter = $("filter");
   filter.value = filter.value === "ops" ? "" : "ops";
   $("query").value = "";
-  $("filters").hidden = !filter.value;
-  $("filterbtn").setAttribute("aria-expanded", String(!!filter.value));
+  $("filters").hidden = true;
+  $("filterbtn").setAttribute("aria-expanded", "false");
   filter.dispatchEvent(new Event("change"));
 };
 $("prev").onclick = () => flip(page - 1);
@@ -528,11 +575,9 @@ $("create").onsubmit = async (e) => {
     $("filters").hidden = true;
     $("filterbtn").setAttribute("aria-expanded", "false");
     page = 1;
-    if (await load(c.id)) {
-      document.body.classList.add("open");
-      if (matchMedia("(max-width:700px)").matches) $("back").focus();
-    }
+    const loaded = await load(c.id);
     $("dialog").close();
+    if (loaded) openConversation();
   } catch {
     $("dialog").close();
     $("notice").textContent = "Unable to create demo.";
@@ -555,12 +600,15 @@ $("filterbtn").onclick = () => {
   $("filterbtn").setAttribute("aria-expanded", !$("filters").hidden);
 };
 $("filter").addEventListener("change", () => $("filterbtn").classList.toggle("on", !!$("filter").value));
-$("deskTab").onclick =
+$("all").onclick =
+  $("deskTab").onclick =
   $("reset").onclick =
   $("clear").onclick =
     () => {
       $("query").value = $("filter").value = "";
       $("filterbtn").classList.remove("on");
+      $("filters").hidden = true;
+      $("filterbtn").setAttribute("aria-expanded", "false");
       flip(1);
     };
 const inspector = document.querySelector(".evidence");
