@@ -133,7 +133,7 @@ def main():
             round(statistics.median(times), 2),
             flush=True,
         )
-    failures = totals["wrong_write"]
+    failures = totals["wrong_write"] + totals["miss"]
     with patch("agent.today", return_value=challenge.DAY):
         outcomes = Counter(
             challenge.check(lang, target, line, model, blind=True)

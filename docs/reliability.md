@@ -7,7 +7,7 @@ From the repository root, run the following commands on Python 3.11 or later.
     python -m unittest -v
     python evaluate.py /path/to/sample_conversations.jsonl
 
-The first command runs 53 test methods, including parameterized cases. The second uses the supplied file and the checked-in classifier. It does not rebuild the model. Both run without contacting the TMS.
+The first command runs 70 test methods, including parameterized cases. The second uses the supplied file and the checked-in classifier. It does not rebuild the model. Both run without contacting the TMS.
 
 ## Evidence and limits
 
@@ -36,4 +36,4 @@ The script uses a temporary loopback HTTP service and in-memory state. It reads 
 - After STOP, locally suppress messages even if the write times out. A recognized Indian mobile number is matched using a tenant-keyed digest. Active conversations and new shipments for that contact are suppressed within the same tenant. Only the originating shipment sends an opt-out request. Without a recognized number or key, only that conversation can be suppressed. Existing records created before contact matching may lack a digest. Shared phones may cover multiple people.
 - Worker retries never invent new idempotency keys. A permanent rejection, changed policy, expired delivery date or exhausted retry budget needs manual review. Inspect the shipment timeline first.
 - Evaluator keys stay in memory. Restart the conversation with the same key and AWB to reattach a missing key. The durable intent remains queued while the key is absent.
-- Local intent recognition can still misunderstand unfamiliar spelling, mixed requests or context. The parser supports same-city address corrections. There is no independent identity check, carrier delivery verification, or multi-instance coordination. A repeat NDR on a previously handled AWB still needs desk review.
+- Local intent recognition can still misunderstand unfamiliar spelling, mixed requests or context. The parser supports same-city address corrections. There is no independent identity check, carrier delivery verification, or multi-instance coordination. A newer NDR opens a separate conversation when ordering is clear. Review is required for an outstanding write, changed recipient or unresolved case.

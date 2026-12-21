@@ -32,6 +32,7 @@ def opts_out(text):
 def wants_human(text):
     return bool(
         re.search(
+            r"\b(?:manager|supervisor|team lead|senior|staff member)\b.{0,45}\b(?:baat|phone|call|contact|speak|talk|connect)\b|"
             r"\b(?:staff (?:member|se)|staff ko|real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
             r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
             text,
@@ -55,6 +56,8 @@ def confirmed(text):
 
 
 PAYMENT = re.compile(
+    r"\b(?:pay|settle)(?:\s+(?:it|the|my|up|amount|bill|balance|this)){0,3}\s+(?:electronically|digitally)\b|"
+    r"\b(?:bank|account|amount|paisa|paise|pese)\b.{0,38}\btransfer (?:karna|karni|kardu|karu|karoon|karun|kar du|kar doon)\b|"
     r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்பு"
 )
 REFUSAL = re.compile(
@@ -66,20 +69,30 @@ REFUSAL = re.compile(
 
 
 # A payment method mentioned in a question is not necessarily a request to use it.
+PRICE_REQUEST = re.compile(
+    r"\b(?:refund|discount|cashback|free (?:delivery|shipping)|reduce (?:the )?(?:cost|amount|price)|lower (?:the )?price)\b"
+    r"|\b(?:drop|lower|remove|waive|reduce)\w* (?:the )?(?:delivery|shipping|courier) (?:charges?|fees?)\b"
+    r"|\b(?:daam|paisa|paise|price|rate|amount|charges?) (?:thoda |aur )?(?:kam|kum|ghata)\b"
+    r"|छूट|रिफंड|मुफ्त डिलीवरी|(?:दाम|पैसे|कीमत|राशि|पैसा) (?:थोड़ा )?(?:कम|घटा)|தள்ளுபடி|பணத்தைத் திருப்பி|விலையில் சலுகை"
+)
+LOCATION_ERROR = re.compile(
+    r"\b(?:driver|courier|delivery|agent|rider|parcel)\b.{0,65}\b(?:wrong|different|neighbou?ring|adjacent) (?:house|building|door|apartment|location|block)\b"
+)
+
 SETTLED_PAYMENT = re.compile(
     r"\b(?:transferred|settled|sent (?:the |my )?(?:amount|funds|money)|already (?:paid|deposited)|debited|charged|paid in full|payment went through|payment (?:was )?successful|paise bhej diye|payment ho (?:gaya|gya)|bhar diya)\b"
     r"|भुगतान हो|हो चुका|हो चुकी|भर दिए|भेज दि|जमा कर|पैसे कट|செலுத்திய|செலுத்திவிட்ட|அனுப்பிவிட்ட|செலுத்தினேன்|கட்டிவிட்ட"
 )
 PAYMENT_OBJECTION = re.compile(
     r"\b(?:check|browse|when|why|where|who|track(?:ing)?|trace|status|store|shopping|shop|website|refund|scam|pay me|refuse|decline|avoid|unable|won't|dont|can't|cash only|cod only|charged|deducted|debited|completed|done|successful|failed|received)\b"
-    r"|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna"
+    r"|नहीं करना|पहले (?:ही )?|कर (?:दिया|चुका|चुकी)|हो गया|कट गए|पेमेंट हो|भुगतान किया|करना नहीं|मत भेज|முடியாது|ஏற்கனவே|செலுத்தி|கட்டிவிட்ட|வேண்டாம்|பிடித்தம்|(?:payment|pay|paisa|transfer|transaction|upi) (?:ho (?:gaya|gya)|kar (?:diya|diya tha|chuka|chuki))|pehle hi|nahi karna|nhi karna|nahi bhejna|karna nahi|nhi kar|karni nahi"
 )
 RETURN_OBJECTION = re.compile(
     r"\b(?:when|why|where|who|cost|penalty|other|previous|different|another|second|dont|avoid|without|already|mistake|accidentally|keep it|changed my mind|still want|not yet|undo|reverse|revoke|mat|matt)\b"
     r"|(?:mat|nahi|nhi) (?:cancel|wapas|vapas)|(?:मत|नहीं|न) (?:भेज|कर|रद्द)|रद्द (?:मत|न |नहीं)|திருப்பி அனுப்பாத|செய்யாத|ரத்து செய்ய வேண்டாம்"
 )
 UNCERTAIN = re.compile(
-    r"\b(?:might|may need|may want|may have to|thinking|considering|unsure|not sure|not confirmed|possibly|hold on|wait|let me|still deciding|not decided|shayad|pata nahi|ruk jao)\b"
+    r"\b(?:might|may need|may want|may have to|thinking|considering|unsure|not sure|not confirmed|possibly|hold on|wait|let me (?:think|decide|check|ask|see|verify|confirm|find out|discuss)|still deciding|not decided|shayad|pata nahi|ruk jao)\b"
     r"|शायद|पक्का नहीं|तय नहीं|रुकिए|தெரியவில்லை|தெரியாது|முடிவு செய்யவில்லை|காத்திரு"
 )
 

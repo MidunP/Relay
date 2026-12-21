@@ -269,9 +269,7 @@ def turn(c, t, model, api):
             a = c["topic"]
         else:
             return reply(say(c, c["topic"]))
-    elif has(
-        "refund|discount|cashback|छूट|रिफंड|मुफ्त डिलीवरी|தள்ளுபடி|பணத்தைத் திருப்பி|free (?:delivery|shipping)"
-    ):
+    elif signals.PRICE_REQUEST.search(s):
         a = "no_promise"
     elif has(r"idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"):
         a = "close_politely"
@@ -314,15 +312,19 @@ def turn(c, t, model, api):
         r"\b(?:pin|pincode|address|landmark|\d{6})\b|पता|முகவரி"
     ):
         a = "reattempt"
-    elif addressing.HINT.search(s) or (
-        not scheduling
-        and c["topic"] == "address_update"
-        and (
-            has(r"\d|पास|ke paas")
-            or (
-                c["fields"].get("line1")
-                and c["fields"].get("pincode")
-                and not c["fields"].get("landmark")
+    elif (
+        signals.LOCATION_ERROR.search(s)
+        or addressing.HINT.search(s)
+        or (
+            not scheduling
+            and c["topic"] == "address_update"
+            and (
+                has(r"\d|पास|ke paas")
+                or (
+                    c["fields"].get("line1")
+                    and c["fields"].get("pincode")
+                    and not c["fields"].get("landmark")
+                )
             )
         )
     ):

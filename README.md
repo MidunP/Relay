@@ -2,7 +2,7 @@
 
 Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
 
-[Unfamiliar wording and performance](docs/generalization.md) · [Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
+[Offline multilingual AI](docs/semantic.md) · [Unfamiliar wording and performance](docs/generalization.md) · [Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
 
 ## Run locally
 
@@ -33,7 +33,7 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python benchmark.py
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 53 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 70 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
@@ -77,4 +77,9 @@ Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The ship
 
 ## Generalization and performance • AI usage
 
-21 Dec — Codex added exact trigram search, queue summaries and tests for equivalent predictions and migration. It wrote two synthetic challenges after freezing successive candidates, recorded first-run misses and incorrect writes, then used the cases for regression fixes. See [the comparison](docs/generalization.md) for the full results and limits. The current suite runs 53 unit test methods. GitHub Actions also runs the two offline challenges.
+21 Dec — Codex added exact trigram search, queue summaries and tests for equivalent predictions and migration. It wrote two synthetic challenges after freezing successive candidates, recorded first-run misses and incorrect writes, then used the cases for regression fixes. See [the comparison](docs/generalization.md) for the full results and limits. The suite at that stage ran 53 unit test methods. GitHub Actions also runs the two offline challenges.
+
+
+## Backend and semantic routing • AI usage
+
+21 Dec — Codex added repeat-attempt archiving, event ordering, rollback and concurrency tests, and an optional local multilingual sentence encoder. It evaluated difficult paraphrases, recorded incorrect payment suggestions and tightened the request and prior-payment checks. The encoder is pretrained. No fine-tuning or third-party customer inference is used. See [the model and backend guide](docs/semantic.md) for the local runtime, evaluation method and limits. The full lightweight suite has 70 test methods.
