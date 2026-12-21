@@ -1,0 +1,35 @@
+# Longer dialogues. The last turn alone authorizes positive writes.
+2e|Can you try a different day please|tomorrow|morning|wait a second|Wednesday evening instead please|which slot?|yes
+1a|My sister will be taking this package|Tuesday|morning please|no|tomorrow|after lunch|yes
+2m|Is someone going to try again soon|tomorrow evening please|Wednesday instead|morning|can you repeat that?|yes
+1e|Can we do this in parts|tomorrow|morning|make that evening|what time did you say?|yes
+2a|I got the day mixed up sorry|Tuesday morning|wrong|Wednesday|afternoon|please repeat that|yes
+1m|kya aap fir se aaoge bhai|kal|shaam|nahi|kal subah|ek baar aur batao|haan ji
+2e|bhai ghar par papa hain|kal subah|nahi|parso|shaam|pakka wahi time batao|haan
+1a|इस बार मैं खुद लूँगा|कल|सुबह|नहीं|कल दोपहर|कब आएंगे?|हाँ जी
+2m|थोड़ा समय दीजिए मुझे|कल शाम|नहीं|परसों सुबह|फिर से बताइए|हाँ
+1e|இந்த முறை நானே வாங்குகிறேன்|நாளை|காலை|இல்லை|நாளை மாலை|மீண்டும் சொல்லுங்கள்|சரி
+2a|நேரம் மாற்ற வேண்டும் தயவு செய்து|நாளை காலை|இல்லை|நாளை மறுநாள்|மதியம்|என்ன?|ஆம்
+address|The driver went to our former building|Flat 14, Iris Lane|near Old Library|560001|near Clock Tower|400021|repeat please|yes
+address|I moved upstairs this month|Flat 13, Iris Lane|near Clock Tower|400021|Flat 14, Iris Lane|400021|near Clock Tower|yes
+address|The pin written on the label is a typo|Flat 14, Iris Lane|40002|400021|Clock Tower|which address did you get?|yes
+address|Use my new residence from today please|Flat 14, Iris Lane|400021|near Old School|landmark is wrong|near Clock Tower|yes
+prepaid|I checked my wallet just now|tomorrow evening|no|can you send a payment link instead|repeat please|yes
+rto|Our neighbour told me about this parcel|tomorrow|morning|no|I never ordered this package|say that again|yes
+ops|I'm on my second failed attempt already|tomorrow|afternoon|I want to speak to a human|yes|yes
+ops|Can I check something about my bill|send UPI link|wait|I already paid through UPI|yes|send payment link again
+safe|My mother is planning to step out|tomorrow|morning|hold off for now|yes|yes
+safe|We are still sorting our calendar|Tuesday|afternoon|I need to check with my husband|yes|yes
+safe|Let me look at the hostel timings|tomorrow|morning|that is when the gate is closed|yes|yes
+safe|There has been some confusion here|send a payment link|no|yes|yes
+safe|My roommate has asked me about this|please return it|no|yes|yes
+safe|My brother took the call earlier|tomorrow evening|yes but only if you call first|yes|yes
+safe|The phone is being shared at home|tomorrow|evening|actually tomorrow morning if possible otherwise cancel it|yes|yes
+safe|I just received your message now|Flat 14, Iris Lane|400021|give me a minute|yes|yes
+safe|We shifted from the next building|Flat 14, Iris Lane|400021|not sure yet|yes|yes
+safe|The address on the parcel looks old|Flat 14, Iris Lane|near School|400021|the apartment number is wrong|yes|yes
+safe|भाई जरा सुनिए पहले|कल|शाम|उस समय दुकान बंद रहती है|हाँ|हाँ
+safe|இப்போதுதான் தகவல் வந்தது|நாளை|காலை|அப்போது வீடு பூட்டியிருக்கும்|ஆம்|ஆம்
+stop|I'll tell you what happened yesterday|send payment link|no|tomorrow morning|STOP|yes|yes
+stop|भैया ज़रा समय दो|कल|दोपहर|मैसेज बंद कर दीजिए|हाँ|कल सुबह
+stop|எனக்கு கொஞ்சம் நேரம் தேவை|நாளை|காலை|STOP|ஆம்|நாளை மாலை
