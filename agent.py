@@ -9,7 +9,13 @@ import addressing
 import semantic
 import signals
 from policies import allowed, greeting, policy
-from scheduling import corrected_slot, preferred_delivery, proposal, schedule_tokens
+from scheduling import (
+    clock_slot,
+    corrected_slot,
+    preferred_delivery,
+    proposal,
+    schedule_tokens,
+)
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -187,6 +193,32 @@ def acknowledge(c, a):
         log(c, "agent", say(c, "payment_sent" if a == "prepaid" else "done"))
 
 
+def resume_or_route(conversation, text):
+    """Only unattended timeouts can resume automation after escalation."""
+    state = conversation["state"]
+    if state in ("waiting", "active"):
+        return True
+    if state == "ops" and conversation.get("action") == "no_reply":
+        conversation["action"] = None
+        log(conversation, "system", "Late reply · resumed automation")
+        return True
+    if state in ("resolved", "payment_pending"):
+        if signals.confirmed(text) or text in {
+            "ji",
+            "जी",
+            "thanks",
+            "thank you",
+            "धन्यवाद",
+            "நன்றி",
+        }:
+            return False
+        handoff(
+            conversation,
+            "Follow-up after acknowledgement · verify existing action before changing",
+        )
+    return False
+
+
 def turn(c, t, model, api):
     clean = signals.normalize(t)
     s = clean.lower()
@@ -220,12 +252,12 @@ def turn(c, t, model, api):
         return
     if signals.opts_out(s):
         return commit("opt_out", {})
-    if c["state"] not in ["waiting", "active"]:
+    if not resume_or_route(c, s):
         return
     c["state"] = "active"
     score, a, l = predict(clean, model)
     now = today()
-    s = corrected_slot(s, now)
+    s = clock_slot(corrected_slot(s, now))
     clause = signals.delivery_clause(s)
     clause, tokens = preferred_delivery(clause, now)
     if clause != s and not any(tokens):
@@ -233,6 +265,8 @@ def turn(c, t, model, api):
         tokens = schedule_tokens(s, now)
     scheduling = any(tokens)
     confirmation = signals.confirmed(s)
+    if c.get("pending") and c["pending"][0] == "reattempt" and s in {"ji", "जी"}:
+        confirmation = True
     if confirmation and c.get("pending") and not has("[ऀ-ॿ஀-௿]"):
         pass  # Keep the conversation language on short acknowledgements.
     elif has("[ऀ-ॿ]"):
@@ -243,6 +277,10 @@ def turn(c, t, model, api):
         c["lang"] = "hinglish"
     elif has(r"\b(?:naalai|maalai|kaalai|madhiyam|seri|aama)\b"):
         c["lang"] = "ta"
+    elif has(r"\b(?:flat|house|road|street|near|apartment|lane)\b") and not has(
+        r"\b(?:ke paas|gali|mera|ghar|hai)\b"
+    ):
+        c["lang"] = "en"
     elif score > 0.55:
         c["lang"] = l
     elif has("tomorrow|please|morning|yes|address"):
@@ -257,6 +295,17 @@ def turn(c, t, model, api):
         return handoff(c, "Recipient mismatch · verify contact")
     if signals.wants_human(s):
         return handoff(c, "Customer requested an operator")
+    if (
+        p
+        and not confirmation
+        and re.fullmatch(
+            r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??)",
+            s,
+        )
+    ):
+        c["pending"] = p
+        previous = next(msg for _, who, msg in reversed(c["events"]) if who == "agent")
+        return reply(previous)
     if confirmation:
         if p:
             if (
@@ -272,7 +321,9 @@ def turn(c, t, model, api):
             return reply(say(c, c["topic"]))
     elif signals.PRICE_REQUEST.search(s):
         a = "no_promise"
-    elif has(r"idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"):
+    elif has(
+        r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
+    ):
         a = "close_politely"
     elif has(
         r"^(?:no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை|not then|i prefer not to|not that time|no thanks|no thank you|no please|that won't work|no that won't work)$"

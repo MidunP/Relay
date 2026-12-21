@@ -559,6 +559,10 @@ class Handler(BaseHTTPRequestHandler):
     def handle_api(self, post):
         try:
             path = self.path.split("?")[0]
+            if not post and path == "/healthz":
+                with lock:
+                    db.execute("SELECT 1 FROM queue LIMIT 1").fetchone()
+                return self.send({"status": "ok"})
             ev = path.startswith("/api/eval/")
             if ev and not enabled:
                 return self.send({}, 404)

@@ -73,6 +73,70 @@ class NewConversations(unittest.TestCase):
                 self.assertFalse(writes)
                 self.assertIsNone(c["pending"])
 
+    def test_short_consent_and_restatement(self, _):
+        for yes in (
+            "yup",
+            "perfect",
+            "ok thanks",
+            "👍",
+            "ji",
+            "haan theek hai",
+            "yes that's fine",
+        ):
+            with self.subTest(yes=yes):
+                c, writes = replay(["tomorrow evening", "which slot?", yes, yes])
+                self.assertEqual(len(writes), 1)
+                self.assertEqual(writes[0][1]["slot"], "evening")
+                self.assertEqual(c["state"], "resolved")
+        for reply in ("wait", "no", "not tomorrow", "maybe", "yes but not then"):
+            self.assertFalse(replay(["tomorrow evening", reply, "yup"])[1])
+
+    def test_clock_only_proposes(self, _):
+        for text, slot in [
+            ("tomorrow at 9am", "morning"),
+            ("tomorrow 12pm", "afternoon"),
+            ("tomorrow 4:30 pm", "evening"),
+            ("tomorrow after 6pm", "evening"),
+            ("kal 5 pm baje ke baad", "evening"),
+        ]:
+            with self.subTest(text=text):
+                c, writes = replay([text])
+                self.assertFalse(writes)
+                self.assertEqual(c["pending"][1]["slot"], slot)
+        for text in (
+            "kal 5 baje ke baad",
+            "tomorrow after 11pm",
+            "tomorrow morning after 6pm",
+            "tomorrow at 8am or 5pm",
+        ):
+            self.assertFalse(replay([text, "yes"])[1])
+
+    def test_timeout_and_follow_up(self, _):
+        c, writes = replay([])
+        agent.tick(c, 1801)
+        agent.tick(c, 3601)
+        self.assertEqual(c["state"], "ops")
+        for text in ("tomorrow afternoon", "yup", "actually make it evening"):
+            agent.turn(c, text, MODEL, lambda a, b: writes.append(a))
+        self.assertEqual(writes, ["reattempt"])
+        self.assertEqual(c["state"], "ops")
+        self.assertEqual(c["events"][-1][1], "agent")
+        agent.turn(c, "yes", MODEL, lambda a, b: writes.append(a))
+        self.assertEqual(writes, ["reattempt"])
+
+    def test_review_phrasings(self, _):
+        for text, state in [
+            ("Can someone call me?", "ops"),
+            ("you guys are useless", "closed"),
+            ("bakwas service hai", "closed"),
+        ]:
+            self.assertEqual(replay([text])[0]["state"], state)
+        c, writes = replay(["give me 10% off and I'll take it"])
+        self.assertFalse(writes)
+        self.assertIn(agent.say(c, "no_promise"), c["events"][-1][2])
+        for text, action in [("return kar do", "rto"), ("paytm kar dunga", "prepaid")]:
+            self.assertEqual(replay([text, "yes"])[1][0][0], action)
+
     def test_positive(self, _):
         for text, confirmation, offset, slot in [
             ("tmrw eve", "yep", 1, "evening"),

@@ -13,7 +13,7 @@ Use Python 3.11+ from this folder. No packages or API keys required.
 
     python server.py
 
-Open http://127.0.0.1:8080 in a browser. A fresh demo database starts with 50 synthetic shipments across six scenarios. Timestamps and writes are simulated. Existing databases keep their conversations. Select Analytics for status and failure breakdowns, trend definitions and cost per provisional rescue. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New demo case to repeat a scenario without deleting history.
+Open http://127.0.0.1:8080 in a browser. A fresh demo database starts with 50 synthetic shipments across six scenarios. Timestamps and writes are simulated. Existing databases keep their conversations. Select Analytics for status and failure breakdowns, trend definitions and cost per provisional rescue. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New case to repeat a scenario without deleting history.
 
 ## Configuration and access
 
@@ -40,12 +40,21 @@ Get the JSONL from the official pilot pack. Replay reads the shipped model by de
 
 ## Feature status
 
-Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice or payment collection. Interrupted writes get up to three recovery rounds with the original idempotency key. Exhausted cases require manual reconciliation. See ARCHITECTURE.md for recovery limits.
+| Capability | Evidence and limits |
+| --- | --- |
+| Reviewer access | Run locally without credentials. A hosted instance requires the user `ops` and a separately shared `OPS_PASSWORD`. No public instance has been verified. |
+| Health | Point the host at `GET /healthz`. It checks the queue database without exposing conversations. It does not test carrier availability. |
+| Delivery changes | Proposed dates and slots require confirmation. Explicit AM/PM times suggest broad windows. An ambiguous hour still needs clarification. Corrections after acknowledgement go to desk review. |
+| Customer care | Four language modes, one reminder, late replies after timeout, template takeover, STOP and restrictions on commercial promises. |
+| Carrier | Polling, paginated reads and idempotent write recovery. Serviceability needs a sandbox key. City consistency and final delivery scans remain unverified. |
+| AI | Local trigram classifier by default. Optional multilingual encoder requires separate weights and dependencies. No hosted LLM or third-party chat prompts. |
+| Excluded | Outbound WhatsApp, voice, payment collection and unattended changes to confirmed bookings. |
 
 ## AI usage log
 
-21 Dec — OpenAI Codex inspected the supplied pack and sandbox, drafted and implemented the Python service, classifier, HTML clients, documentation and tests, replayed samples and exercised a sandbox reschedule. Runtime inference uses a local character-trigram nearest-neighbour model and deterministic policy. No hosted LLM. The entrant should independently review, modify and explain the work, verify competition AI rules and make only accurate authorship declarations.
+OpenAI Codex generated substantial portions of the Python service, intent classifier, frontend, tests and documentation from the brief and supplied pilot pack. The later review requested checks for missed confirmations, ambiguous times, late replies and post-booking changes. Codex ran the unit suite, simulated browser flow and local encoder regressions. The supplied conversations overlap development data. They cannot estimate hidden-test performance.
 
+The implementation keeps consent, opt-out, policy and writes deterministic. A third-party review suggested exposing all tenants and binding publicly whenever PORT exists. The implementation retains tenant separation and requires a password for public binding. The walkthrough exercise is in [the reviewer guide](docs/review.md).
 
 ## Phase two verification • 21 December
 

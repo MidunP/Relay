@@ -15,6 +15,17 @@
 
 One SQLite chats row per (SHA-256 tenant fingerprint, AWB), with random conversation id and JSON state. State contains brand, city, reason, language, lifecycle, address fragments, proposed action, confirmed payload and timestamped events. The service omits customer names and phone fields from intake. Raw chat and corrected addresses remain in operational storage. No third-party prompts, raw application request logs or key persistence. Use encrypted storage and a retention policy before using real data. Model features come from synthetic samples.
 
+### SQLite storage
+
+| Table | Key and purpose |
+| --- | --- |
+| chats | id, unique (scope, awb). Current conversation JSON including proposal, events and retry state. |
+| previous_attempts | id, indexed by (scope, awb). Archived conversation snapshots. |
+| queue | id. Indexed search summary, contact and rescue flags, resolution minutes, reminder and retry deadlines. |
+| optouts | contact. Persistent suppression identifier. |
+
+One process shares a locked SQLite connection and replaces the conversation JSON on save. This keeps the queue and conversation consistent at pilot scale. Long histories increase write cost and the timer competes for the same lock. Multi-worker hosting would require coordinated rate limiting, worker leases and a shared store.
+
 ## Decisions
 
 The HTTP boundary and SQLite store live in server.py. tms.py owns rate limits, HTTP retries and cursor traversal. policies.py loads validated JSON at startup. agent.py owns transitions. signals.py normalizes input and checks consent, payment and refusal cues. addressing.py assembles same-city corrections. scheduling.py checks date and slot proposals. The desk requests summaries and fetches one timeline at a time.

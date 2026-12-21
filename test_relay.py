@@ -334,6 +334,15 @@ class Channels(unittest.TestCase):
         ) as r:
             return json.load(r)
 
+    def test_health_does_not_unlock_desk(self):
+        with patch("server.password", "test-only"):
+            with u.urlopen(self.root + "/healthz") as response:
+                self.assertEqual(json.load(response), {"status": "ok"})
+            with self.assertRaises(err.HTTPError) as ex:
+                u.urlopen(self.root + "/api/list")
+            ex.exception.close()
+            self.assertEqual(ex.exception.code, 401)
+
     def test_eval_off(self):
         with patch("server.enabled", False), self.assertRaises(err.HTTPError) as ex:
             self.post("/api/eval/conversations", {})

@@ -113,6 +113,26 @@ _REJECTED_TIME = re.compile(
 )
 
 
+# A clock time can suggest a broad slot, never an exact courier appointment.
+_CLOCK = re.compile(
+    rf"(?P<day>{_RELATIVE_DAY}) (?:at |after |around )?"
+    r"(?P<hour>0?[1-9]|1[0-2])(?::(?P<minute>[0-5]\d))? *(?P<period>am|pm)"
+    r"(?: baje)?(?: ke baad)?(?: please)?"
+)
+
+
+def clock_slot(text):
+    match = _CLOCK.fullmatch(text)
+    if not match:
+        return text
+    hour = int(match["hour"]) % 12 + (12 if match["period"] == "pm" else 0)
+    if not 7 <= hour <= 21:
+        return text
+    minutes = hour * 60 + int(match["minute"] or 0)
+    slot = "morning" if minutes < 720 else "afternoon" if minutes <= 960 else "evening"
+    return match["day"] + " " + slot
+
+
 def corrected_slot(text, now):
     """Resolve explicit time-only corrections before classifying refusal words."""
     correction = _CORRECTION.fullmatch(text)

@@ -34,6 +34,7 @@ def wants_human(text):
         re.search(
             r"\b(?:manager|supervisor|team lead|senior|staff member)\b.{0,45}\b(?:baat|phone|call|contact|speak|talk|connect)\b|"
             r"\b(?:staff (?:member|se)|staff ko|real person|actual person|representative|speak with someone|speak to someone|support agent|customer service|human|operator|customer (?:support|care|service)|live agent|agent please|speak to (?:an? )?agent|talk to (?:an? )?agent)\b|"
+            r"\b(?:can|could|would) (?:someone|you|somebody) (?:please )?call me\b|\b(?:please call me|call me back|callback please|call kar do)\b|"
             r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
             text,
         )
@@ -42,11 +43,13 @@ def wants_human(text):
 
 def confirmed(text):
     # A correction containing "yes" is a new request, never an authorization.
+    if re.fullmatch(r"👍[🏻🏼🏽🏾🏿]?", text):
+        return True
     text = text.rstrip(" ✅👍🏻🏼🏽🏾🏿!.,।")
     text = re.sub(r"[,\s]+", " ", text)
     return bool(
         re.fullmatch(
-            r"(?:yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
+            r"(?:yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
             r"yes go ahead|yes that works|sounds good|that works|ok done|yes book it|yes please do|please confirm|i confirm|ठीक है|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
             r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
             r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|ठीक है|कर दीजिए|சரிதான்))?",
@@ -58,10 +61,12 @@ def confirmed(text):
 PAYMENT = re.compile(
     r"\b(?:pay|settle)(?:\s+(?:it|the|my|up|amount|bill|balance|this)){0,3}\s+(?:electronically|digitally)\b|"
     r"\b(?:bank|account|amount|paisa|paise|pese)\b.{0,38}\btransfer (?:karna|karni|kardu|karu|karoon|karun|kar du|kar doon)\b|"
+    r"\b(?:paytm|phonepe|gpay) (?:kar dunga|karunga|se pay karunga)\b|"
     r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்பு"
 )
 REFUSAL = re.compile(
     r"\b(?:cancel|rto)\b|(?:did not|didn't|never) (?:place|placed|make|made) (?:this |the |an )?order|(?:not|isn't) my (?:order|parcel)|refuse (?:this|the) (?:parcel|order)|never ordered|not ordered|didn't order|did not order|send (?:it|this) back|"
+    r"\breturn kar (?:do|dijiye)\b|"
     r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
     r"nahi chahiye|nhi chahiye|wapas|vapas|wapis|waapas|order (?:hi )?(?:nahi|nhi) kiya|"
     r"(?:order |parcel |ye )?(?:maine )?(?:nahi|nhi) (?:mangaya|mangwaya)|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|मंगाया (?:ही )?नहीं|नहीं मंगाया|(?:என்|என்னுடைய) ஆர்டர் இல்லை|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப"
@@ -70,6 +75,7 @@ REFUSAL = re.compile(
 
 # A payment method mentioned in a question is not necessarily a request to use it.
 PRICE_REQUEST = re.compile(
+    r"\b\d{1,3}\s*(?:%|percent)\s*off\b|"
     r"\b(?:refund|discount|cashback|free (?:delivery|shipping)|reduce (?:the )?(?:cost|amount|price)|lower (?:the )?price)\b"
     r"|\b(?:drop|lower|remove|waive|reduce)\w* (?:the )?(?:delivery|shipping|courier) (?:charges?|fees?)\b"
     r"|\b(?:daam|paisa|paise|price|rate|amount|charges?) (?:thoda |aur )?(?:kam|kum|ghata)\b"

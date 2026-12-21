@@ -801,6 +801,23 @@
         else if (active && c.topic === "rto")
           action(tools, t("Request return", "Wapas bhejein", "वापसी", "திருப்பி அனுப்பு"), yes);
         form.hidden = closed;
+        if (c.state === "resolved" || c.state === "payment_pending") {
+          action(
+            tools,
+            t("Request a change", "Badlav chahiye", "बदलाव का अनुरोध", "மாற்றம் கேட்கவும்"),
+            () => {
+              form.hidden = false;
+              tools.replaceChildren();
+              footer.textContent = t(
+                "Changes require team review. Send STOP to opt out.",
+                "Team review karegi. Band karne ke liye STOP bhejein.",
+                "टीम बदलाव की जाँच करेगी। बंद करने के लिए STOP भेजें।",
+                "மாற்றத்தை குழு சரிபார்க்கும். நிறுத்த STOP அனுப்பவும்."
+              );
+              input.focus();
+            },
+          );
+        }
         input.placeholder = t(
           "Type a message…",
           "Message likhein…",
