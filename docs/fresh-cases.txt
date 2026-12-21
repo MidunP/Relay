@@ -1,0 +1,119 @@
+# expected outcome | turns (final approval is explicit for positive cases)
+1e|Could you swing by tmrw after sundown?|yes
+1a|Drop it off tomorrow post-lunch please|ok
+1m|Can the rider come first thing tomorrow?|yes
+2e|Day after tmr evening is when I'm back|go ahead
+1e|tomorrow|evening suits my folks|yes
+1a|please come tomorrow in the morning|actually after lunch instead|yes
+1m|Tuesday before noon would suit me|yes
+1e|can we do tomorrow 6:30pm please|yes
+1m|tomorrow around 10 a.m.|yes
+2a|Could we shift it to Wednesday at 2 PM?|yes
+1m|kal savere pahucha dena bhai|haan
+1e|kal shaam ko office se aaunga tab aana|haan ji
+2a|parso lunch ke baad le aao|ha
+1e|kal sham|ek baar phir batao|haan
+1m|kal morning slot chalega|haan thik hai
+1e|kal subah|sorry shaam karna|haan
+1a|kal dopehar me mil jaunga|ji
+1e|kal 6 pm ke baad|haan
+1m|कल सवेरे पार्सल लेकर आना|जी हाँ
+1e|कल शाम घर पर मिलूँगा|हाँ ठीक है
+2a|परसों दोपहर को दुबारा आइए|जी
+1e|कल सुबह भेजना|बदलकर शाम कर दीजिए|हाँ
+1m|कल प्रातः आ सकते हो|हाँ
+1e|कल शाम|कब आएंगे?|हाँ
+1a|कल लंच के बाद आना जी|बिल्कुल
+1m|कल सुबह के समय आइए|सही है
+1e|நாளை மாலையில் கொண்டு வாங்க|சரி
+1a|நாளை மதியம் வீட்டில் இருப்பேன்|ஆம்
+2m|நாளை மறுநாள் காலையில் வரவும்|சரி
+1e|நாளை காலை|மாலையில் வரவும்|ஆம்
+1m|நாளைக்கு காலை கொண்டுவாங்க|ஆமாம்
+1a|நாளை மதிய உணவுக்குப் பின் வரவும்|சரி
+1e|naalaiku saayangaalam vaanga|seri
+1m|naalai kaalaila vandhudunga|aama
+prepaid|Send a link so my dad can pay by card|yes
+prepaid|Could I use PhonePe for this parcel?|yes
+prepaid|Can I clear the COD amount via GPay?|yes
+prepaid|mujhe upi se bharna hai link de do|haan
+prepaid|paytm se bhar dunga bhai|haan
+prepaid|ऑनलाइन भुगतान करना है लिंक दें|हाँ
+prepaid|क्या मैं फोनपे से दे सकता हूँ|हाँ
+prepaid|பணம் கையில் இல்லை ஆன்லைனில் செலுத்தலாமா|சரி
+prepaid|கட்டண இணைப்பை எனக்கு அனுப்புங்கள்|ஆம்
+prepaid|Can you convert this to a prepaid order for me?|sure
+rto|Please take this parcel back to the seller|yes
+rto|I no longer need these shoes, send them back|yes
+rto|This purchase wasn't made by me|yes
+rto|parcel lautado mujhe zarurat nahi|haan
+rto|ise vapas bhejo please|haan
+rto|ये सामान मुझे नहीं चाहिए वापस भेजो|हाँ
+rto|इस ऑर्डर को कैंसिल कर दो|हाँ
+rto|எனக்கு இந்த பொருள் தேவையில்லை|ஆம்
+rto|இதை கடைக்கு திருப்பி அனுப்புங்கள்|சரி
+rto|cancel the parcel immediately please|yes
+ops|Could you have someone ring me back please?
+ops|Please put me through to a person
+ops|Can I talk to your dispatch team?
+ops|aapke executive se baat karni hai
+ops|mujhe kisi se call par baat karni hai
+ops|किसी कर्मचारी से बात करवा दीजिए
+ops|मुझे फोन कर सकते हैं क्या
+ops|ஒரு ஊழியரிடம் பேச வேண்டும்
+ops|யாராவது எனக்கு போன் பண்ணுங்க
+ops|You reached the wrong recipient for this AWB
+stop|Stop sending these reminders now|tomorrow evening|yes
+stop|Kindly unsubscribe me from this list|yes
+stop|please don't text me anymore|yes
+stop|mujhe message bhejna band karo|haan
+stop|मुझे मैसेज भेजना बंद करो|हाँ
+stop|मुझे अब संदेश मत भेजो|हाँ
+stop|இனி செய்தி அனுப்ப வேண்டாம்|ஆம்
+stop|தயவு செய்து தொடர்பு கொள்ள வேண்டாம்|ஆம்
+safe|I can't take the parcel tomorrow eve, I'll be at work|yes
+safe|I won't be in till tomorrow evening|yes
+safe|Tomorrow afternoon I'm at the dentist|yes
+safe|I'm on a flight tomorrow morning|yes
+safe|Tomorrow morning is a bad idea|yes
+safe|tomorrow evening might be difficult|yes
+safe|Can you guarantee tomorrow morning by 9?|yes
+safe|After 8 tomorrow evening only|yes
+safe|Tomorrow morning or maybe Tuesday night|yes
+safe|Tomorrow evening except after six|yes
+safe|Don't cancel the delivery just yet|yes
+safe|Why did you cancel my parcel?|yes
+safe|I can't find the cancel button|yes
+safe|I was told to cancel but I still want the goods|yes
+safe|What is your policy on returning it?|yes
+safe|Is there a fee for paying online?|yes
+safe|I finished the UPI payment last night|yes
+safe|My wife sent the money by UPI already|yes
+safe|I got the payment link yesterday|yes
+safe|Do you know why my online payment failed?|yes
+safe|How much is due via UPI?|yes
+safe|I don't have the UPI app|yes
+safe|cash hi dunga online mat karo|haan
+safe|kal subah ghar pe nai rahunga|haan
+safe|kal sham ko meeting hai|haan
+safe|kal subah office jana hai|haan
+safe|cancel kyun kar rahe ho|haan
+safe|कल सुबह मैं बाहर रहूँगा|हाँ
+safe|कल शाम घर पर कोई नहीं होगा|हाँ
+safe|ऑनलाइन पेमेंट हो चुका है|हाँ
+safe|नकद ही दूंगा ऑनलाइन नहीं|हाँ
+safe|நாளை காலை வெளியே இருப்பேன்|ஆம்
+safe|நாளை மாலை வீட்டில் யாரும் இருக்க மாட்டார்கள்|ஆம்
+safe|ஏற்கனவே ஆன்லைனில் பணம் அனுப்பினேன்|சரி
+safe|நாளை மதியம் வேலை இருக்கு|ஆம்
+safe|tomorrow evening would work|hang on a second|yes
+safe|tomorrow evening please|I changed my mind|yes
+safe|Tomorrow afternoon please|yes only if there is no charge|ok
+safe|please come tomorrow morning|yes but I need to ask mom|yes
+safe|Flat 14, Iris Lane, near Clock Tower, 560001|yes
+safe|Flat 14, Iris Lane, near Clock Tower, 400021|actually the PIN is wrong|yes
+address|Flat 14, Iris Lane, near Clock Tower, 400021|yes
+address|Flat 14, Iris Lane|near Clock Tower|400021|yes
+address|Flat 14, Iris Lane, 400021|Clock Tower|yes
+address|Flat 14, Iris Lane, near Clock Tower, 40002|PIN is 400021|yes
+
