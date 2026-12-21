@@ -59,6 +59,7 @@ function cost() {
 }
 $("spend").oninput = cost;
 const paths = {
+  caret: "M6 9l6 6 6-6",
   inbox: "M3 13 6 4h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l2 3h4l2-3h5",
   stats: "M4 20v-7m7 7V4m7 16V9",
 
@@ -89,6 +90,168 @@ function icon(name) {
   return slot.firstChild;
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+let selectedMetric = 2;
+const compact = matchMedia("(max-width:700px), (max-height:690px)");
+function expandOverview(open) {
+  $("performance").hidden = !open;
+  $("collapse").setAttribute("aria-expanded", String(open));
+}
+expandOverview(!compact.matches);
+compact.addEventListener("change", () => expandOverview(!compact.matches));
+$("collapse").onclick = () => expandOverview($("performance").hidden);
+
+const tickLabel = (ts) =>
+  new Date(ts * 1000).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
+function plot(a, label, index) {
+  const graph = $("plot");
+  graph.replaceChildren();
+  if (!a.series.length) {
+    graph.append(node("small", "Trends appear when shipments span at least a minute."));
+    return;
+  }
+  const values = a.series.map((row) => row[index]);
+  const suffix = ["", "", "%", " min"][index];
+  const max = index === 2 ? 100 : Math.max(2, Math.ceil(Math.max(...values) / 2) * 2);
+  const top = node("div", "", "plotHead");
+  const value = node("span", "By opening time · IST");
+  top.append(node("b", index === 2 ? "Provisional rescue rate" : label), value);
+  const area = node("div", "", "area");
+  const ticks = node("div", "", "ticks");
+  const grid = node("div", "", "grid");
+  const unit = (n) => (n == null ? "No data" : n + suffix);
+  for (const v of [max, max / 2, 0]) grid.append(node("span", unit(v)));
+  const step = (a.end - a.start) / values.length;
+  const time = (i) => a.start + step * i;
+  const format =
+    a.end - a.start > 86400
+      ? (ts) =>
+          new Date(ts * 1000).toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "short",
+            timeZone: "Asia/Kolkata",
+          })
+      : tickLabel;
+  for (const i of [0, 3, 6, 9, 12]) ticks.append(node("span", format(time(i))));
+  // Draw each continuous run independently. A missing interval isn't a zero.
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 600 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  let path = "",
+    start = 0;
+  let markup =
+    '<defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".23"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>';
+  const probes = node("div", "", "probes");
+  probes.tabIndex = 0;
+  probes.setAttribute("role", "slider");
+  probes.setAttribute("aria-label", label + " by opening time, IST");
+  probes.setAttribute("aria-valuemin", "1");
+  probes.setAttribute("aria-valuemax", String(values.length));
+  let cursor = values.length - 1;
+  function highlight(i) {
+    cursor = Math.max(0, Math.min(i, values.length - 1));
+    const active = probes.children[cursor];
+    probes.setAttribute("aria-valuenow", String(cursor + 1));
+    probes.setAttribute("aria-valuetext", active.dataset.reading);
+    for (const child of probes.children) child.classList.toggle("current", child === active);
+    value.textContent = active.dataset.reading;
+  }
+  probes.onfocus = () => highlight(cursor);
+  probes.onkeydown = (e) => {
+    const keys = {
+      ArrowRight: cursor + 1,
+      ArrowUp: cursor + 1,
+      ArrowLeft: cursor - 1,
+      ArrowDown: cursor - 1,
+      Home: 0,
+      End: values.length - 1,
+    };
+    if (Object.hasOwn(keys, e.key)) {
+      e.preventDefault();
+      highlight(keys[e.key]);
+    }
+  };
+  values.forEach((v, i) => {
+    const x = 25 + 50 * i,
+      y = 100 - (100 * v) / max;
+    if (v != null) {
+      if (!path) {
+        start = x;
+        path = "M" + x + " " + y;
+      } else
+        path +=
+          " C" +
+          (x - 27) +
+          " " +
+          (100 - (100 * values[i - 1]) / max) +
+          " " +
+          (x - 23) +
+          " " +
+          y +
+          " " +
+          x +
+          " " +
+          y;
+      if (values[i + 1] == null) {
+        markup +=
+          '<path fill="url(#shade)" d="' +
+          path +
+          " V100 H" +
+          start +
+          'Z"/><path d="' +
+          path +
+          '" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke"/>';
+        path = "";
+      }
+    }
+    const probe = node("span");
+    const date = format(time(i)) + " – " + format(time(i + 1)) + " · " + unit(v);
+    probe.dataset.reading = date;
+    probe.onpointerenter = () => highlight(i);
+    if (v != null) {
+      const dot = node("i");
+      dot.style.top = y + "%";
+      if (i === values.length - 1 || (values[i - 1] == null && values[i + 1] == null))
+        dot.className = "point";
+      probe.append(dot);
+    }
+    probes.append(probe);
+  });
+  svg.innerHTML = markup;
+  function resetProbe() {
+    for (const child of probes.children) child.classList.remove("current");
+    value.textContent = "By opening time · IST";
+  }
+  highlight(cursor);
+  resetProbe();
+  probes.onblur = resetProbe;
+  probes.onpointerleave = () => {
+    if (document.activeElement !== probes) resetProbe();
+  };
+  area.append(grid, svg, probes);
+  graph.append(top, area, ticks);
+}
+function overview(cards, a) {
+  $("range").textContent = a.start ? stamp(a.start) + " – " + stamp(a.end) : "";
+  const buttons = cards.map(([label, total, hint], index) => {
+    const button = node("button", "", "kpi");
+    button.title = hint;
+    button.append(node("span", label), node("strong", total), node("small", hint));
+    button.onclick = () => select(index);
+    return button;
+  });
+  function select(i) {
+    selectedMetric = i;
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+    plot(a, cards[i][0], i);
+  }
+  $("kpis").replaceChildren(...buttons);
+  select(selectedMetric);
+}
 let lastStats = "";
 function metrics(m, a) {
   const key = JSON.stringify([m, a]);
@@ -105,6 +268,7 @@ function metrics(m, a) {
     ],
     ["Median resolution", m.median == null ? "—" : m.median + " min", "Opening to confirmation"],
   ];
+  overview(cards, a);
   $("metrics").replaceChildren(
     ...cards.map(([label, value, hint]) => {
       const el = node("div", "", "metric");
@@ -158,7 +322,7 @@ function metrics(m, a) {
     }
     $("breakdown").prepend(
       node("h3", "Contacted and resolved"),
-      node("small", "Each bar shows contacts. The orange section shows how many were resolved."),
+      node("small", "Each bar shows contacts. The purple section shows how many were resolved."),
       trend,
     );
     const details = node("details"),
@@ -215,13 +379,13 @@ function queue(data, chosen) {
   $("prev").disabled = page <= 1;
   $("next").disabled = page >= data.pages;
   $("empty").hidden = !!chosen;
-  const key = JSON.stringify([data.items, chosen, matchMedia("(max-width:700px)").matches]);
+  const key = JSON.stringify([data.items, chosen]);
   if (lastQueue === key) return;
   const focus = document.activeElement.dataset.shipment;
   const items = data.items.map((c) => {
     const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
     item.dataset.shipment = c.id;
-    if (!matchMedia("(max-width:700px)").matches) item.setAttribute("aria-pressed", chosen === c.id);
+    item.setAttribute("aria-pressed", chosen === c.id);
     const line = node("div", "", "line"),
       detail = node("div", "", "data");
     line.append(node("b", c.brand), tag(c));

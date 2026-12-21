@@ -23,7 +23,7 @@
         >Relay
       </div>
       <nav>
-        <button class="selected" id="deskTab" data-icon="inbox">Inbox</button
+        <button class="selected" id="deskTab" data-icon="inbox">Rescue desk</button
         ><button id="analytics" data-icon="stats">Analytics</button>
       </nav>
       <div class="right">
@@ -42,11 +42,28 @@
     </header>
     <main>
       <div id="notice" role="alert"></div>
+      <section class="overview" aria-label="Recovery performance">
+        <div class="line overviewHead">
+          <h1>Delivery overview</h1>
+          <small id="range"></small
+          ><button
+            id="collapse"
+            aria-label="Toggle performance overview"
+            aria-controls="performance"
+            aria-expanded="true"
+            data-icon="caret"
+          ></button>
+        </div>
+        <div id="performance">
+          <div id="kpis"></div>
+          <div id="plot"></div>
+        </div>
+      </section>
       <div id="layout">
         <aside>
           <div class="pad">
             <div class="line">
-              <h1>Shipments</h1>
+              <h2>Shipments</h2>
               <span id="count"></span><button id="new" data-icon="plus" hidden>New case</button>
             </div>
             <div class="controls">
@@ -128,28 +145,28 @@
             <div class="labelCard">
               <svg class="parcel" viewBox="0 0 130 120" aria-hidden="true">
                 <path fill="#000" opacity=".07" d="M0 85 56 66 126 87 66 115Z" />
-                <path fill="#d79c60" d="M14 32 66 53V111L14 86Z" />
-                <path fill="#b87642" d="M66 53 116 32V87L66 111Z" />
-                <path fill="#efc48e" d="M14 32 66 10 116 32 66 55Z" />
-                <path fill="#fbe0b4" d="M34 23 46 18 97 40 85 46Z" />
-                <path fill="#dfab74" d="M85 46 97 40V59L94 58 92 62 89 61 85 65Z" />
+                <path fill="#9c94f7" d="M14 32 66 53V111L14 86Z" />
+                <path fill="#6157cd" d="M66 53 116 32V87L66 111Z" />
+                <path fill="#c6c5ff" d="M14 32 66 10 116 32 66 55Z" />
+                <path fill="#ebebff" d="M34 23 46 18 97 40 85 46Z" />
+                <path fill="#aaa3ff" d="M85 46 97 40V59L94 58 92 62 89 61 85 65Z" />
                 <path
                   d="M39 20 91 43M14 33 66 56 116 33M66 56V110"
-                  stroke="#784120"
+                  stroke="#352989"
                   stroke-opacity=".35"
                   fill="none"
                 />
                 <g transform="matrix(.9 .41 0 1 20 45)">
-                  <rect width="34" height="28" rx="1" fill="#fff9eb" />
-                  <path d="M4 4h15M4 7h10M23 5h7M4 11h25" stroke="#675442" stroke-width="1.5" />
-                  <path d="M5 15v9m3-9v9m6-9v9m6-9v9m6-9v9m4-9v9" stroke="#2c261e" stroke-width="1.5" />
-                  <path d="M11 15v9m12-9v9" stroke="#2c261e" stroke-width="3" />
+                  <rect width="34" height="28" rx="1" fill="#ffffff" />
+                  <path d="M4 4h15M4 7h10M23 5h7M4 11h25" stroke="#554e99" stroke-width="1.5" />
+                  <path d="M5 15v9m3-9v9m6-9v9m6-9v9m6-9v9m4-9v9" stroke="#211d55" stroke-width="1.5" />
+                  <path d="M11 15v9m12-9v9" stroke="#211d55" stroke-width="3" />
                 </g>
                 <g transform="matrix(.9 -.44 0 1 91 72)">
-                  <rect width="21" height="17" fill="#ff682e" />
+                  <rect width="21" height="17" fill="#b5e9ff" />
                   <path
                     d="M4 14h13M7 12V4L4 7m3-3 3 3m4 5V4l-3 3m3-3 3 3"
-                    stroke="#573720"
+                    stroke="#384396"
                     stroke-width="1.5"
                     fill="none"
                   />
