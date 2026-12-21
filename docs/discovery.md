@@ -14,7 +14,7 @@ Randomize eligible AWBs within brand, reason and language against the current ca
 
 - Track failure to opening message, share within 30 minutes, customer reply rate and desk workload. Audit STOP breaches and duplicate bookings daily. Pause affected automation on either event.
 - Target RTO below 24% from 31% among mature pilot NDRs, using final returns divided by eligible NDRs. Target over 70% delivered on the next completed attempt. Report pending shipments separately.
-- Target median failure-to-resolution below two hours. The desk currently measures opening to TMS acknowledgement. Rescued is a proxy for non-return acknowledgements divided by contacts. Reconcile against actual delivery scans before claiming savings.
+- Target median failure-to-resolution below two hours. The desk currently measures opening to TMS acknowledgement. Rescued is a proxy for acknowledged bookings and address corrections divided by contacts. Reconcile against actual delivery scans before claiming savings.
 - Divide incremental channel, compute and desk costs by incremental deliveries versus control. Flag above ₹10 per additional rescue. With zero incremental deliveries report cost and no demonstrated lift.
 
 ## Risks and rollout

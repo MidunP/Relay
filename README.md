@@ -28,12 +28,29 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python -m unittest -v
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Evaluation regenerates model.json. On 21 Dec, seven tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Evaluation regenerates model.json. On 21 Dec, 16 tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
-Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice, brand preferences or payment collection. No automatic resolution of ambiguous writes. See ARCHITECTURE.md for recovery limits.
+Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice, brand preferences or payment collection. Interrupted writes get up to three recovery rounds with the original idempotency key. Exhausted cases require manual reconciliation. See ARCHITECTURE.md for recovery limits.
 
 ## AI usage log
 
 21 Dec — OpenAI Codex inspected the supplied pack and sandbox, drafted and implemented the Python service, classifier, HTML clients, documentation and tests, replayed samples and exercised a sandbox reschedule. Runtime inference uses a local character-trigram nearest-neighbour model and deterministic policy. No hosted LLM. The entrant should independently review, modify and explain the work, verify competition AI rules and make only accurate authorship declarations.
+
+
+## Phase two verification • 21 December
+
+Codex implemented and tested additional date parsing, correction handling, retry recovery, pagination and metrics. All five sandbox action types were observed through the eval hooks across the two development phases. The additional live tests ran before the recovery refactor. The new recovery path is verified with injected failures. No live outage was induced.
+
+| Sandbox evidence | Interpretation |
+| --- | --- |
+| REATTEMPT_SCHEDULED | One booking recorded |
+| ADDRESS_UPDATED | Corrected line verified after a five-digit PIN was replaced |
+| PAYMENT_LINK_SENT | PREPAID_PENDING, excluded from rescues |
+| RTO_CONFIRMED | Resolved return, excluded from rescues |
+| CUSTOMER_OPTED_OUT | Opt-out flag true, zero replies to STOP and subsequent message |
+
+A 2,000-event in-memory import produced 40 queue pages. The last page was about 8 KB before transport headers. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
+
+The desk cost calculator divides operator-entered pilot spend by acknowledged address corrections and bookings. Use carrier data and a control group for actual incremental delivery cost.
