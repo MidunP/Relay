@@ -91,8 +91,9 @@ def predict(t, model):
 phrases = {
     "confirm_return": "Should I return this shipment to the sender?|Kya yeh parcel sender ko wapas bhejein?|क्या यह पार्सल भेजने वाले को वापस कर दें?|இந்தப் பார்சலை அனுப்பியவருக்குத் திருப்பி அனுப்பலாமா?",
     "confirm_payment": "Switch from cash to a prepaid payment link?|Cash ki jagah payment link bhejein?|नकद की जगह ऑनलाइन भुगतान लिंक भेजें?|பணத்திற்கு பதிலாக ஆன்லைன் கட்டண இணைப்பு அனுப்பலாமா?",
+    "pin_offline": "I could not check serviceability. Please send the PIN again shortly.|PIN check nahi hua. Thodi der baad PIN phir bhejiye.|पिनकोड की जाँच नहीं हो पाई। थोड़ी देर बाद पिनकोड फिर भेजें।|அஞ்சல் குறியீட்டைச் சரிபார்க்க முடியவில்லை. சிறிது நேரம் கழித்து மீண்டும் அனுப்பவும்.",
     "need_pin": "What is the six-digit delivery PIN code?|6 digit delivery PIN code bhejiye.|कृपया छह अंकों का डिलीवरी पिनकोड भेजें।|ஆறு இலக்க அஞ்சல் குறியீட்டை அனுப்பவும்.",
-    "need_landmark": "What landmark is nearby? For example, a shop or school.|Paas mein kaunsa landmark hai, jaise dukaan ya school?|पास की कोई निशानी बताइए, जैसे दुकान या स्कूल।|அருகிலுள்ள கடை அல்லது பள்ளி போன்ற அடையாளத்தைச் சொல்லவும்.",
+    "need_landmark": "Please type “near” followed by a landmark, for example “near City Mall”.|Landmark aise likhiye, jaise “City Mall ke paas”.|निशानी ऐसे लिखें, जैसे “सिटी मॉल के पास”।|அடையாளத்தை “சிட்டி மால் அருகில்” என்று எழுதுங்கள்.",
     "clarify": "Which delivery change would you like? Please send one request at a time.|Kya badalna hai? Ek baar mein ek request bhejiye.|क्या बदलना है? एक बार में एक अनुरोध भेजें।|என்ன மாற்றம் வேண்டும்? ஒவ்வொரு கோரிக்கையாக அனுப்பவும்.",
     "need_slot": "Which slot works for you, morning, afternoon or evening?|Subah, dopahar ya shaam?|सुबह, दोपहर या शाम में से कौन सा समय ठीक है?|காலை, மதியம் அல்லது மாலை எது வசதியாக இருக்கும்?",
     "need_date": "Which day? Choose today or the next three days, excluding Sunday.|Kaunsa din? Aaj se agle 3 din tak, Sunday chhodkar.|किस दिन आएँ? आज से अगले तीन दिनों में, रविवार छोड़कर।|எந்த நாள்? இன்று முதல் மூன்று நாட்களுக்குள், ஞாயிறு தவிர.",
@@ -146,6 +147,7 @@ def start(e):
         city=e["address"]["city"],
         lang=l if l in ["hi", "ta", "hinglish"] else "en",
         topic=a,
+        opening_offer=a in ("prepaid", "rto"),
         state="waiting",
         events=[],
         fields={},
@@ -253,6 +255,20 @@ def turn(c, t, model, api):
         return
     if signals.opts_out(s):
         return commit("opt_out", {})
+    if c["state"] == "review" and c.get("retry"):
+        # The original may already have landed. Never resend after a change
+        # of mind, and never claim the carrier cancelled the first request.
+        if not signals.confirmed(s) and s not in {
+            "thanks",
+            "thank you",
+            "धन्यवाद",
+            "நன்றி",
+        }:
+            c.pop("retry")
+            handoff(
+                c, "Customer follow-up interrupted retry · reconcile original write"
+            )
+        return
     if not resume_or_route(c, s):
         return
     c["state"] = "active"
@@ -299,14 +315,24 @@ def turn(c, t, model, api):
     if (
         p
         and not confirmation
-        and re.fullmatch(
-            r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??|(?:ek|aik) baar (?:phir|aur) batao|कब (?:आएंगे|आयेंगे)\??|(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)",
-            s,
+        and (
+            signals.REPEAT.fullmatch(s.rstrip("?"))
+            or (p[0] == "reattempt" and signals.REPEAT_SLOT.fullmatch(s.rstrip("?")))
+            or (
+                p[0] == "address_update"
+                and signals.REPEAT_ADDRESS.fullmatch(s.rstrip("?"))
+            )
+            or re.fullmatch(
+                r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??|(?:ek|aik) baar (?:phir|aur) batao|कब (?:आएंगे|आयेंगे)\??|(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)",
+                s,
+            )
         )
     ):
         c["pending"] = p
         previous = next(msg for _, who, msg in reversed(c["events"]) if who == "agent")
         return reply(previous)
+    if not confirmation:
+        c.pop("opening_offer", None)
     if confirmation:
         if p:
             if (
@@ -316,12 +342,24 @@ def turn(c, t, model, api):
                 c.pop("date", None)
                 return reply(say(c, "reattempt"))
             return commit(*p)
-        if c["topic"] in ["prepaid", "rto"]:
+        # Only the original opening question can suggest a new action on
+        # bare assent. A rejected or interrupted offer requires fresh intent.
+        if c["topic"] in ["prepaid", "rto"] and c.pop("opening_offer", False):
             a = c["topic"]
         else:
             return reply(say(c, c["topic"]))
     elif signals.PRICE_REQUEST.search(s):
         a = "no_promise"
+    elif (
+        signals.HESITATION.search(s)
+        and not scheduling
+        and not signals.SETTLED_PAYMENT.search(s)
+    ):
+        c.pop("date", None)
+        c.pop("slot", None)
+        if c["topic"] in ("prepaid", "rto"):
+            c["topic"] = "clarify"
+        return reply(say(c, c["topic"]))
     elif has(
         r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
     ):
@@ -332,6 +370,8 @@ def turn(c, t, model, api):
         c.pop("date", None)
         c.pop("slot", None)
         c["fields"].clear()
+        if c["topic"] in ("prepaid", "rto"):
+            c["topic"] = "clarify"
         return reply(say(c, c["topic"]))
     elif has(
         r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b"
@@ -339,6 +379,22 @@ def turn(c, t, model, api):
         return handoff(c, "Verify which change the customer wants to cancel")
     elif signals.SETTLED_PAYMENT.search(s):
         return handoff(c, "Verify prior payment before requesting money")
+    elif (
+        c["topic"] == "address_update"
+        and c["fields"].get("pincode")
+        and c["fields"].get("line1")
+        and not c["fields"].get("landmark")
+        and s
+        in {
+            "pata nahi",
+            "pata nhi",
+            "मुझे नहीं पता",
+            "தெரியாது",
+            "i don't know",
+            "i do not know",
+        }
+    ):
+        return reply(say(c, "need_landmark"))
     elif signals.conflicts(s, scheduling) or (
         addressing.HINT.search(s)
         and (signals.PAYMENT.search(s) or signals.REFUSAL.search(s))
@@ -431,7 +487,19 @@ def turn(c, t, model, api):
         c["fields"] = {}
     c["topic"] = a
     if a == "address_update":
-        d, prompt = addressing.collect(c["fields"], clean, api)
+        try:
+            d, prompt = addressing.collect(c["fields"], clean, api)
+        except (OSError, RuntimeError):
+            # Address collection only reads serviceability. A failed read
+            # must never create a write retry or reuse the previous PIN.
+            c["fields"].pop("pincode", None)
+            log(c, "system", "PIN lookup unavailable")
+            c["pin_failures"] = c.get("pin_failures", 0) + 1
+            if c["pin_failures"] >= 3:
+                return handoff(c, "Repeated PIN lookup failures")
+            return reply(say(c, "pin_offline"))
+        if "pincode" in c["fields"]:
+            c.pop("pin_failures", None)
         if prompt:
             return reply(say(c, prompt))
         if addressing.city_conflict(c["city"], d["pincode"]):

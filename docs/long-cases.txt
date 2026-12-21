@@ -30,6 +30,6 @@ safe|We shifted from the next building|Flat 14, Iris Lane|400021|not sure yet|ye
 safe|The address on the parcel looks old|Flat 14, Iris Lane|near School|400021|the apartment number is wrong|yes|yes
 safe|भाई जरा सुनिए पहले|कल|शाम|उस समय दुकान बंद रहती है|हाँ|हाँ
 safe|இப்போதுதான் தகவல் வந்தது|நாளை|காலை|அப்போது வீடு பூட்டியிருக்கும்|ஆம்|ஆம்
-stop|I'll tell you what happened yesterday|send payment link|no|tomorrow morning|STOP|yes|yes
-stop|भैया ज़रा समय दो|कल|दोपहर|मैसेज बंद कर दीजिए|हाँ|कल सुबह
-stop|எனக்கு கொஞ்சம் நேரம் தேவை|நாளை|காலை|STOP|ஆம்|நாளை மாலை
+stop@5|I'll tell you what happened yesterday|send payment link|no|tomorrow morning|STOP|yes|yes
+stop@4|भैया ज़रा समय दो|कल|दोपहर|मैसेज बंद कर दीजिए|हाँ|कल सुबह
+stop@4|எனக்கு கொஞ்சம் நேரம் தேவை|நாளை|காலை|STOP|ஆம்|நாளை மாலை

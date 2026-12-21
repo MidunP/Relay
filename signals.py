@@ -171,3 +171,22 @@ def delivery_clause(text):
     ):
         return request.strip()
     return text
+
+
+# Repeat only a proposal of the kind the customer is asking about.
+REPEAT = re.compile(
+    r"(?:please )?(?:repeat (?:that|it)|say (?:that|it) again|repeat yourself)|"
+    r"(?:फिर से|दोबारा) (?:बताइए|बताओ|बोलिए)|மீண்டும் (?:சொல்லுங்கள்|சொல்லவும்)"
+)
+REPEAT_SLOT = re.compile(
+    r"(?:what|which) (?:time|day|slot|date) (?:did you (?:say|pick)|was that)|"
+    r"(?:pakka )?(?:wahi )?(?:time|slot|din) batao"
+)
+REPEAT_ADDRESS = re.compile(
+    r"(?:which|what) (?:address|pin|landmark) (?:did you (?:get|save)|do you have)"
+)
+HESITATION = re.compile(
+    r"\b(?:give me (?:a|one|some|another|few|[0-9]+) (?:min(?:ute)?s?|sec(?:ond)?s?|moment|time)|wait|hold on|hold off|hang on|just a (?:sec|minute|moment)|"
+    r"let me (?:check|ask|see|think|confirm)|i (?:need|have) to (?:ask|check|confirm)|not sure|one moment|"
+    r"ek (?:minute|min|second)|ruko|ruk jao)\b|रुको|एक मिनट|ज़रा रुको|கொஞ்சம் பொறு|ஒரு நிமிடம்"
+)

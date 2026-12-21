@@ -5,6 +5,15 @@ import re
 PIN_LABEL = r"(?:\bpin(?:\s*code)?\b|\bpostal code\b|पिन(?:कोड)?|பின்கோடு)"
 PIN = re.compile(r"(?<!\d)(?:\d{3}[ -]\d{3}|\d{5,})(?!\d)")
 LANDMARK = r"(?:near(?: to)?|landmark(?: is)?|beside|opposite(?: to)?|opp\.?|next to|behind|close to|in front of|लैंडमार्क|निशानी|அடையாளம்)"
+# Bare chat replies are ambiguous. Require a place cue unless the user
+# explicitly supplies a landmark marker such as "near" or "opposite".
+PLACE = re.compile(
+    r"\b(?:school|college|mall|store|shop|hospital|clinic|pharmacy|chemist|gate|tower|bank|"
+    r"metro|station|stop|temple|mandir|church|mosque|masjid|park|market|library|"
+    r"cafe|hotel|restaurant|bakery|pump|bridge|junction|office|cinema|salon|dukaan)\b|"
+    r"स्कूल|मंदिर|मस्जिद|दुकान|बैंक|अस्पताल|मेट्रो|पार्क|பள்ளி|கோவில்|கோயில்|வங்கி|கடை|மருத்துவமனை",
+    re.I,
+)
 HINT = re.compile(
     r"\b(?:address|landmark|near|beside|opposite|pin(?:code)?|flat|house|plot)\b|\b\d{5,6}\b|के पास|அருகில்|ke paas|पता|முகவரி|लैंडमार्क|निशानी|அடையாளம்"
 )
@@ -105,10 +114,14 @@ def collect(fields, text, api):
         and not pin
         and not bad
     ):
-        if re.fullmatch(r"[^?!,]{2,70}", line) and not re.search(
-            r"\b(?:no|none|not|nothing|wrong|unknown|help|don.t|unsure|change|address|cancel)\b",
-            line,
-            re.I,
+        if (
+            PLACE.search(line)
+            and re.fullmatch(r"[^?!,]{2,70}", line)
+            and not re.search(
+                r"\b(?:no|none|not|nothing|wrong|unknown|help|which|where|why|how|when|what|don.t|unsure|change|address|cancel)\b",
+                line,
+                re.I,
+            )
         ):
             landmark = line
     if street:

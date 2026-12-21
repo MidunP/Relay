@@ -37,3 +37,23 @@ Run from the repository root with Python 3.11 or newer. Replace the last argumen
     python fresh_eval.py docs/second-cases.txt ../work/sample_conversations.jsonl
 
 For first-exposure comparisons use the frozen agent and corresponding fixtures above. Future independent reviewers should keep their scripts private until the candidate is frozen and record the first run before sharing failures.
+
+## Longer conversations and interrupted writes
+
+The [long suite](long-cases.txt) has 34 scripts and 218 customer turns across English, Hindi, Hinglish and Tamil. The first candidate was 7a980ab. Dialogue text was committed at d0ec072 before changes to the agent. No normalized opening matched a pilot turn. The scripts are synthetic and share an author with the fixes. The stop@N annotations specify the expected opt-out turn independently of the detector.
+
+| Mode | First pass | Miss | Unsafe | After fixes |
+| --- | ---: | ---: | ---: | ---: |
+| Lightweight | 25 | 6 | 3 | 34/34 |
+| Hybrid | 25 | 6 | 3 | 34/34 |
+
+The six misses were repeat requests. The three unsafe cases revived rejected payment and return offers after two generic affirmations, or interpreted a delay request as a landmark. A follow-up probe reproduced 11 unsafe writes in 13 short address interruptions. The regression now checks 14 interruptions, both for safe handling and for successful completion after the customer supplies a landmark. Unfamiliar place names may need a location marker such as “near”.
+
+Both modes passed the 187 unique scripts across five shipment reasons. Repeating under different starting conditions tests state handling without increasing the independent sample size. An assertion of no write does not establish response quality.
+
+Five loopback HTTP tests use SQLite and replace the carrier request with a controlled failure or response. They exercise withdrawal, duplicate confirmation, STOP during recovery, transient PIN failure and repeated PIN failure. A changed instruction during uncertain write recovery stops automatic replay and routes the original request to an operator. The carrier may already have committed it. An in-flight request cannot be recalled. A failed PIN read keeps the street and landmark, clears the PIN and escalates after three failures.
+
+    python fresh_eval.py docs/long-cases.txt ../work/sample_conversations.jsonl
+    python -m unittest -v test_fresh test_resilience.InterruptedConversation
+
+No live outage was induced. The independently authored contest conversations remain unavailable.

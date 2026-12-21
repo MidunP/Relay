@@ -193,6 +193,117 @@ else:
                 server.shutdown()
 
 
+class InterruptedConversation(unittest.TestCase):
+    """Exercise actual HTTP handling, persistence and the retry worker locally."""
+
+    def setUp(self):
+        server = self.enterContext(s.ThreadingHTTPServer(("127.0.0.1", 0), s.Handler))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.cid = s.create(event(self._testMethodName), "faults", evaluation=True)[
+            "id"
+        ]
+        self.url = f"http://127.0.0.1:{server.server_port}/api/eval/conversations/{self.cid}/messages"
+        self.remote = self.enterContext(patch("server.request"))
+
+    def send(self, text, expected=200):
+        req = urllib.request.Request(
+            self.url,
+            json.dumps({"text": text}).encode(),
+            {"Content-Type": "application/json"},
+        )
+        try:
+            result = urllib.request.urlopen(req, timeout=5)
+        except urllib.error.HTTPError as exc:
+            result = exc
+        with result:
+            self.assertEqual(result.status, expected)
+            return json.load(result)
+
+    def current(self):
+        return s.read("id=?", (self.cid,))[0]
+
+    def recover_now(self):
+        c = self.current()
+        if c.get("retry"):
+            c["retry"]["due"] = 0
+            s.save(c)
+        s.recover(self.cid)
+
+    def interrupted(self):
+        self.send("please send a payment link")
+        self.send("repeat please")
+        self.remote.side_effect = TimeoutError
+        self.send("yes", 503)
+        self.assertIn("retry", self.current())
+        self.remote.side_effect = None
+
+    def test_customer_withdraws_before_retry(self):
+        self.interrupted()
+        self.send("wait, I changed my mind")
+        self.send("yes")
+        self.recover_now()
+        self.assertEqual(self.remote.call_count, 1)
+        self.assertEqual(self.current()["state"], "ops")
+        self.assertNotIn("retry", self.current())
+
+    def test_duplicate_confirmation_during_uncertainty(self):
+        self.interrupted()
+        self.send("yes")
+        self.assertEqual(self.remote.call_count, 1)
+        self.recover_now()
+        self.recover_now()
+        first, second = self.remote.call_args_list
+        self.assertEqual(first, second)
+        self.assertEqual(self.current()["state"], "payment_pending")
+
+    def test_stop_supersedes_unconfirmed_payment(self):
+        self.interrupted()
+        self.assertEqual(self.send("STOP")["messages"], [])
+        self.recover_now()
+        self.assertEqual(self.send("yes")["messages"], [])
+        self.assertEqual(self.current()["state"], "blocked")
+        self.assertEqual(
+            [call.args[1].split("/")[-1] for call in self.remote.call_args_list],
+            ["payment-mode", "opt-out"],
+        )
+
+    def test_pin_timeout_preserves_street_without_writing(self):
+        self.remote.side_effect = [TimeoutError(), {"serviceable": True}, {}]
+        self.send("Flat 24, Cedar Lane")
+        self.send("near Blue Library")
+        self.send("110001")
+        self.send("yes")
+        self.assertEqual(self.remote.call_count, 1)
+        self.assertNotIn("retry", self.current())
+        self.send("110001")
+        self.send("yes")
+        self.assertEqual(self.current()["state"], "resolved")
+        self.assertEqual(
+            self.remote.call_args.args[2],
+            dict(
+                line1="Flat 24, Cedar Lane",
+                landmark="Blue Library",
+                city="Delhi",
+                pincode="110001",
+            ),
+        )
+
+    def test_persistent_pin_outage(self):
+        self.remote.side_effect = TimeoutError
+        self.send("Flat 24, Cedar Lane near Blue Library")
+        for _ in range(3):
+            self.send("110001")
+        self.send("yes")
+        self.assertEqual(self.current()["state"], "ops")
+        self.assertTrue(
+            all(
+                call.args[1].startswith("pincodes/")
+                for call in self.remote.call_args_list
+            )
+        )
+
+
 class TimingAndValidation(unittest.TestCase):
     def test_retry_after_formats(self):
         import tms

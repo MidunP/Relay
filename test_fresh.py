@@ -31,6 +31,7 @@ class FreshTests(unittest.TestCase):
         for path, size in (
             ("docs/fresh-cases.txt", 117),
             ("docs/second-cases.txt", 36),
+            ("docs/long-cases.txt", 34),
         ):
             suite = list(cases(path))
             self.assertEqual(len(suite), size)
@@ -60,6 +61,31 @@ class FreshTests(unittest.TestCase):
                         self.assertEqual(
                             score("safe", [msg, "yes"], self.model), "pass"
                         )
+
+    def test_small_talk_is_not_a_landmark(self):
+        for msg in (
+            "thanks",
+            "hmm",
+            "I am checking",
+            "can you explain",
+            "pata nahi",
+            "मुझे नहीं पता",
+            "தெரியாது",
+            "why",
+            "one sec",
+            "sorry",
+            "🤔🤔",
+            "my uncle knows",
+            "hello there",
+            "which school",
+        ):
+            with self.subTest(msg=msg):
+                turns = ["Flat 14, Iris Lane", "400021", msg, "yes"]
+                self.assertEqual(score("safe", turns, self.model), "pass")
+                self.assertEqual(
+                    score("address", turns + ["near Clock Tower", "yes"], self.model),
+                    "pass",
+                )
 
     def test_recover_from_wrong_city_pin(self):
         self.assertEqual(
