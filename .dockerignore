@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !server.py
+!queue_store.py
 !addressing.py
 !signals.py
 !tms.py

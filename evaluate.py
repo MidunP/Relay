@@ -17,7 +17,7 @@ WRITES = {"reattempt", "address_update", "prepaid", "rto", "opt_out"}
 def replay(row, model):
     turns = row["customer_turns"]
     first = sorted(agent.features(turns[0])) if turns else []
-    subset = {i: v for i, v in enumerate(model) if v[0] != first}
+    subset = agent.IntentIndex(v for v in model if v[0] != first)
     c = agent.start(
         dict(
             awb="TEST",

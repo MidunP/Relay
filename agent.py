@@ -3,6 +3,7 @@ import math
 import re
 import time
 import uuid
+from collections import defaultdict
 
 import addressing
 import signals
@@ -30,8 +31,45 @@ def train(rows):
     return model
 
 
+class IntentIndex:
+    """Exact cosine search via postings for the query's distinct character trigrams."""
+
+    def __init__(self, rows):
+        postings = defaultdict(list)
+        self.entries = []
+        self.zero = (0, "", "en")
+        for grams, action, language in rows:
+            if not grams:
+                continue
+            idx = len(self.entries)
+            self.entries.append((len(grams), action, language))
+            for g in set(grams):
+                postings[g].append(idx)
+        self.postings = dict(postings)
+        if self.entries:
+            self.zero = max((0, a, l) for _, a, l in self.entries)
+
+    def lookup(self, query):
+        if not query:
+            return (0, "", "en")
+        hits = {}
+        for gram in query:
+            for idx in self.postings.get(gram, ()):
+                hits[idx] = hits.get(idx, 0) + 1
+        best = self.zero
+        for idx, count in hits.items():
+            size, action, language = self.entries[idx]
+            candidate = (count / math.sqrt(size * len(query)), action, language)
+            if candidate > best:
+                best = candidate
+        return best
+
+
 def predict(t, model):
     f = features(t)
+    if isinstance(model, IntentIndex):
+        return model.lookup(f)
+    # Reference path for leave-one-template-out scoring and equivalence tests.
     return max(
         (
             (len(f.intersection(g)) / math.sqrt(len(f) * len(g)), a, l)
@@ -43,6 +81,9 @@ def predict(t, model):
 
 
 phrases = {
+    "need_pin": "What is the six-digit delivery PIN code?|6 digit delivery PIN code bhejiye.|कृपया छह अंकों का डिलीवरी पिनकोड भेजें।|ஆறு இலக்க அஞ்சல் குறியீட்டை அனுப்பவும்.",
+    "need_landmark": "What landmark is nearby? For example, a shop or school.|Paas mein kaunsa landmark hai, jaise dukaan ya school?|पास की कोई निशानी बताइए, जैसे दुकान या स्कूल।|அருகிலுள்ள கடை அல்லது பள்ளி போன்ற அடையாளத்தைச் சொல்லவும்.",
+    "clarify": "Which delivery change would you like? Please send one request at a time.|Kya badalna hai? Ek baar mein ek request bhejiye.|क्या बदलना है? एक बार में एक अनुरोध भेजें।|என்ன மாற்றம் வேண்டும்? ஒவ்வொரு கோரிக்கையாக அனுப்பவும்.",
     "need_slot": "Which slot works for you, morning, afternoon or evening?|Subah, dopahar ya shaam?|सुबह, दोपहर या शाम में से कौन सा समय ठीक है?|காலை, மதியம் அல்லது மாலை எது வசதியாக இருக்கும்?",
     "need_date": "Which day? Choose today or the next three days, excluding Sunday.|Kaunsa din? Aaj se agle 3 din tak, Sunday chhodkar.|किस दिन आएँ? आज से अगले तीन दिनों में, रविवार छोड़कर।|எந்த நாள்? இன்று முதல் மூன்று நாட்களுக்குள், ஞாயிறு தவிர.",
     "payment_sent": "Payment link requested. Payment is pending.|Link request ho gaya. Payment baaki hai.|भुगतान लिंक का अनुरोध भेजा गया। भुगतान बाकी है।|கட்டண இணைப்பு கோரப்பட்டது. பணம் செலுத்த வேண்டியுள்ளது.",
@@ -180,11 +221,15 @@ def turn(c, t, model, api):
     score, a, l = predict(clean, model)
     now = today()
     clause = signals.delivery_clause(s)
-    scheduling = any(schedule_tokens(clause, now))
-    if not scheduling:
+    tokens = schedule_tokens(clause, now)
+    if clause != s and not any(tokens):
         clause = s
-        scheduling = any(schedule_tokens(s, now))
-    if has("[ऀ-ॿ]"):
+        tokens = schedule_tokens(s, now)
+    scheduling = any(tokens)
+    confirmation = signals.confirmed(s)
+    if confirmation and c.get("pending") and not has("[ऀ-ॿ஀-௿]"):
+        pass  # Keep the conversation language on short acknowledgements.
+    elif has("[ऀ-ॿ]"):
         c["lang"] = "hi"
     elif has("[஀-௿]"):
         c["lang"] = "ta"
@@ -206,7 +251,7 @@ def turn(c, t, model, api):
         return handoff(c, "Recipient mismatch · verify contact")
     if signals.wants_human(s):
         return handoff(c, "Customer requested an operator")
-    if signals.confirmed(s):
+    if confirmation:
         if p:
             if (
                 p[0] == "reattempt"
@@ -232,14 +277,19 @@ def turn(c, t, model, api):
         c.pop("slot", None)
         c["fields"].clear()
         return reply(say(c, c["topic"]))
-    elif signals.conflicts(s, scheduling):
+    elif has(
+        r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b"
+    ):
+        return handoff(c, "Verify which change the customer wants to cancel")
+    elif signals.conflicts(s, scheduling) or (
+        addressing.HINT.search(s)
+        and (signals.PAYMENT.search(s) or signals.REFUSAL.search(s))
+    ):
         c.pop("date", None)
         c.pop("slot", None)
         c["fields"].clear()
-        c["topic"] = "reattempt"
-        if not allowed(c, c["topic"]):
-            return handoff(c)
-        return reply(say(c, c["topic"]))
+        c["topic"] = "clarify"
+        return reply(say(c, "clarify"))
     elif signals.REFUSAL.search(s):
         a = "rto"
     elif signals.PAYMENT.search(s):
@@ -251,7 +301,16 @@ def turn(c, t, model, api):
     ):
         a = "reattempt"
     elif addressing.HINT.search(s) or (
-        not scheduling and c["topic"] == "address_update" and has(r"\d|पास|ke paas")
+        not scheduling
+        and c["topic"] == "address_update"
+        and (
+            has(r"\d|पास|ke paas")
+            or (
+                c["fields"].get("line1")
+                and c["fields"].get("pincode")
+                and not c["fields"].get("landmark")
+            )
+        )
     ):
         a = "address_update"
     elif score < 0.55 or a in ["rto", "opt_out", "prepaid"]:
@@ -280,7 +339,7 @@ def turn(c, t, model, api):
         d["city"] = c["city"]
         label = ", ".join(d[k] for k in ("line1", "landmark", "city", "pincode"))
     elif a == "reattempt":
-        result = proposal(c, clause, now)
+        result = proposal(c, clause, now, tokens)
         if not result:
             if "date" in c and "slot" not in c:
                 return reply(say(c, "need_slot"))

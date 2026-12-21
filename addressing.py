@@ -4,12 +4,12 @@ import re
 
 PIN_LABEL = r"(?:\bpin(?:\s*code)?\b|\bpostal code\b|पिन(?:कोड)?|பின்கோடு)"
 PIN = re.compile(r"(?<!\d)(?:\d{3}[ -]\d{3}|\d{5,})(?!\d)")
-LANDMARK = r"(?:near(?: to)?|landmark|beside|opposite|next to|behind)"
+LANDMARK = r"(?:near(?: to)?|landmark(?: is)?|beside|opposite(?: to)?|opp\.?|next to|behind|close to|in front of|लैंडमार्क|निशानी|அடையாளம்)"
 HINT = re.compile(
     r"\b(?:address|landmark|near|beside|opposite|pin(?:code)?|flat|house|plot)\b|\b\d{5,6}\b|के पास|அருகில்|ke paas|पता|முகவரி"
 )
 PREFIX = re.compile(
-    r"^(?:(?:my |the |new |correct |full )?address(?: is)?[: -]+|it is |पता[: -]+|முகவரி[: -]+)",
+    r"^(?:(?:my |the |new |correct |full |delivery )?address(?: is)?[: -]+|it is |पता[: -]+|முகவரி[: -]+)",
     re.I,
 )
 
@@ -35,11 +35,18 @@ def collect(fields, text, api):
         return None, "bad"
     pin = None
     bad = False
-    line = strip_intro(text)
+    line = strip_intro(text).replace(";", ",")
+    if len(line) > 350:
+        fields.clear()
+        return None, "address_update"
     if pins:
         pin = re.sub(r"\D", "", pins[0])
         bad = not re.fullmatch(r"[1-9]\d{5}", pin)
         line = PIN.sub("", line)
+        # A PIN at the beginning can leave a leading comma before the address.
+        line = re.sub(
+            r"^(?:pin(?:\s*code)?|postal code)\s*[:=-]?\s*[,;]\s*", "", line, flags=re.I
+        )
     elif labeled:
         bad = True
     line = re.sub(PIN_LABEL + r"(?:\s+is)?\s*[:=-]?", "", line, flags=re.I)
@@ -56,13 +63,30 @@ def collect(fields, text, api):
         return None, "address_update"
     street = landmark = None
     before = re.match(rf"^(?:(.+?)[, ]+)?{LANDMARK}[: -]+(.+)$", line, re.I)
-    after = re.match(r"^(?:(.*),\s*)?([^,]+?)\s+(?:ke paas|के पास|அருகில்)$", line, re.I)
+    after = re.match(
+        r"^(?:(.*),\s*)?([^,]+?)\s+(?:ke paas|ke pass|के पास|के सामने|அருகில்|அருகே|எதிரில்)$",
+        line,
+        re.I,
+    )
     match = before or after
     if match:
         street = (match[1] or "").strip(" ,")
         landmark = match[2].strip(" ,.")
     elif re.search(r"\d", line) and not (bad and labeled):
         street = line
+    elif (
+        fields.get("line1")
+        and fields.get("pincode")
+        and not fields.get("landmark")
+        and not pin
+        and not bad
+    ):
+        if re.fullmatch(r"[^?!,]{2,70}", line) and not re.search(
+            r"\b(?:no|none|not|nothing|wrong|unknown|help|don.t|unsure|change|address|cancel)\b",
+            line,
+            re.I,
+        ):
+            landmark = line
     if street:
         if fields.get("line1") and fields["line1"].casefold() != street.casefold():
             fields.clear()
@@ -77,6 +101,11 @@ def collect(fields, text, api):
         if not api("pin", pin):
             return None, "bad"
         fields["pincode"] = pin
+    if fields.get("line1") and re.search(r"\d", fields["line1"]):
+        if fields.get("landmark") and not fields.get("pincode"):
+            return None, "need_pin"
+        if fields.get("pincode") and not fields.get("landmark"):
+            return None, "need_landmark"
     if not all(
         fields.get(k) for k in ("line1", "landmark", "pincode")
     ) or not re.search(r"\d", fields["line1"]):

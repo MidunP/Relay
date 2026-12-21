@@ -1,0 +1,123 @@
+"""Read model for the operator queue. Updated in the same transaction as chats."""
+
+import json
+import statistics
+
+PAGE_SIZE = 50
+
+
+def setup(db):
+    with db:
+        db.execute("""CREATE TABLE IF NOT EXISTS queue (
+           id TEXT PRIMARY KEY, scope TEXT NOT NULL, state TEXT NOT NULL,
+           searchable TEXT NOT NULL, contacted INTEGER NOT NULL, rescued INTEGER NOT NULL,
+           minutes REAL, summary TEXT NOT NULL, reminder REAL, retry REAL
+        )""")
+        for column in ("state", "minutes"):
+            db.execute(
+                f"CREATE INDEX IF NOT EXISTS queue_{column} ON queue(scope,{column})"
+            )
+        for column in ("reminder", "retry"):
+            db.execute(
+                f"CREATE INDEX IF NOT EXISTS due_{column} ON queue({column}) WHERE {column} IS NOT NULL"
+            )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS chat_token_idx ON chats(json_extract(data,'$.chat_token'),scope)"
+        )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS contact_idx ON chats(json_extract(data,'$.contact'))"
+        )
+        # Only backfill a database created before the read model was introduced.
+        for (data,) in db.execute(
+            "SELECT data FROM chats WHERE NOT EXISTS (SELECT 1 FROM queue WHERE queue.id=chats.id) ORDER BY chats.rowid"
+        ):
+            update(db, json.loads(data))
+
+
+def update(db, c):
+    events = c["events"]
+    started = events[0][0]
+    resolved = c["state"] == "resolved"
+    minutes = None
+    if resolved:
+        acknowledged = next(
+            (
+                ts
+                for ts, who, text in events
+                if who == "system" and text.startswith("Acknowledged")
+            ),
+            events[-1][0],
+        )
+        minutes = (acknowledged - started) / 60
+    summary = {
+        k: c[k]
+        for k in ("id", "awb", "brand", "state", "reason", "action", "live", "lang")
+        if k in c
+    }
+    reminder = (
+        started + (3600 if c.get("reminded") else 1800)
+        if c["state"] == "waiting"
+        else None
+    )
+    values = (
+        c["id"],
+        c["scope"],
+        c["state"],
+        (c["brand"] + " " + c["awb"]).casefold(),
+        any(e[1] == "agent" for e in events),
+        resolved and c.get("action") in ("reattempt", "address_update"),
+        minutes,
+        json.dumps(summary),
+        reminder,
+        c.get("retry", {}).get("due"),
+    )
+    db.execute(
+        """INSERT INTO queue VALUES(?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET state=excluded.state,contacted=excluded.contacted,
+        rescued=excluded.rescued,minutes=excluded.minutes,summary=excluded.summary,
+        reminder=excluded.reminder,retry=excluded.retry,searchable=excluded.searchable""",
+        values,
+    )
+
+
+def page(db, scope, term, state, number):
+    count, contacts, rescued, resolved = db.execute(
+        "SELECT count(*),total(contacted),total(rescued),count(minutes) FROM queue WHERE scope=?",
+        (scope,),
+    ).fetchone()
+    median = None
+    if resolved:
+        # Fetch only the middle one or two values from an ordered index.
+        middle = db.execute(
+            "SELECT minutes FROM queue WHERE scope=? AND minutes IS NOT NULL ORDER BY minutes LIMIT ? OFFSET ?",
+            (scope, 2 - resolved % 2, (resolved - 1) // 2),
+        )
+        median = round(statistics.mean(r[0] for r in middle), 1)
+    metrics = dict(
+        contacts=int(contacts), resolved=resolved, rescued=int(rescued), median=median
+    )
+    where = "scope=?"
+    params = [scope]
+    if state:
+        where += " AND state=?"
+        params.append(state)
+    if term:
+        where += " AND instr(searchable,?)>0"
+        params.append(term)
+    if state or term:
+        count = db.execute(
+            "SELECT count(*) FROM queue WHERE " + where, params
+        ).fetchone()[0]
+    pages = max(1, (count + PAGE_SIZE - 1) // PAGE_SIZE)
+    number = min(max(1, number), pages)
+    result = db.execute(
+        "SELECT summary FROM queue WHERE " + where + " ORDER BY rowid LIMIT ? OFFSET ?",
+        [*params, PAGE_SIZE, (number - 1) * PAGE_SIZE],
+    )
+    return dict(
+        items=[json.loads(row[0]) for row in result],
+        page=number,
+        pages=pages,
+        total=count,
+        metrics=metrics,
+    )

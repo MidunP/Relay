@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import agent
 
-MODEL = dict(enumerate(json.loads(Path("model.json").read_text())))
+MODEL = agent.IntentIndex(json.loads(Path("model.json").read_text()))
 MONDAY = dt.date(2026, 12, 21)
 ADDRESS = {
     "line1": "Flat 12, Lake Road",

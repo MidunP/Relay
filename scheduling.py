@@ -2,18 +2,57 @@ import datetime as dt
 import re
 
 DAYS = [
-    (2, r"day after tomorrow|parso[n]?|परसों?|நாளை மறுநாள்|மறுநாள்"),
-    (1, r"\b(?:tomorrow|tmrw|tmr|kal|naalai)\b|कल|நாளை"),
-    (0, r"today|aaj|आज|இன்று"),
+    (
+        2,
+        r"\b(?:day[ -]after[ -]tomorrow|overmorrow|parso[n]?|parsu|naalai marunaal)\b|परसों?|நாளை மறுநாள்|நாளை மறுதினம்|மறுநாள்",
+    ),
+    (
+        1,
+        r"\b(?:tomorrow|tmrw|tmr|tmro|kal|kall|naalai|naalaiku|naalaikku|nalai)\b|कल|நாளை",
+    ),
+    (0, r"\b(?:today|aaj|aj|indru)\b|आज|இன்று|இன்னைக்கு"),
     (3, r"in (?:3|three) days|3 din baad|(?:तीन|3) दिन बाद|(?:மூன்று|3) நாட்கள் கழித்து"),
 ]
 SLOTS = [
-    r"morning|subah|subha|सुबह|காலை|kaalai",
-    r"afternoon|dopahar|dophar|दोपहर|மதியம்|madhiyam",
-    r"\b(?:evening|eve|shaam|sham|maalai)\b|शाम|மாலை",
+    r"\b(?:morning|mrng|morn|subah|subha|subeh|savera|kaalai|kalai)\b|सुबह|सवेरे|காலை",
+    r"\b(?:afternoon|after lunch|noon|aftn|dopahar|dophar|dopher|dopaher|dupehar|madhiyam|mathiyam)\b|दोपहर|மதிய",
+    r"\b(?:evening|eve|evng|shaam|sham|shyam|maalai|malai|saayankaalam)\b|शाम|सायंकाल|மாலை|சாயங்கால",
 ]
 WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
+WEEK_NAMES = {alias: i for i, day in enumerate(WEEK) for alias in (day, day[:3])}
+WEEK_NAMES.update(tues=1, thurs=3, thur=3)
+MONTHS = "january february march april may june july august september october november december".split()
+MONTH_NAMES = {
+    alias: i for i, name in enumerate(MONTHS, 1) for alias in (name, name[:3])
+}
+MONTH_NAMES["sept"] = 9
+NAME = r"(?:" + "|".join(MONTH_NAMES) + r")"
+CALENDAR = re.compile(
+    r"\b(?:(\d{1,2})(?:st|nd|rd|th)?[ -]+("
+    + NAME
+    + r")|("
+    + NAME
+    + r")[ -]+(\d{1,2})(?:st|nd|rd|th)?)\b(?:,?\s+(\d{4}))?"
+)
 ISO = r"\b\d{4}-\d{2}-\d{2}\b"
+WORDS = re.compile(r"\b[a-z]+\b")
+
+
+def typo_aliases():
+    # Generate deletions, adjacent transpositions and doubled letters once.
+    # Only time words are repaired. Consent and action words require exact signals.
+    aliases = {}
+    for word in ("tomorrow", "morning", "afternoon", "evening"):
+        for i in range(len(word)):
+            aliases[word[:i] + word[i + 1 :]] = word
+            aliases[word[:i] + word[i] + word[i:]] = word
+            if i:
+                aliases[word[: i - 1] + word[i] + word[i - 1] + word[i + 1 :]] = word
+    aliases.update(tommorow="tomorrow", tommorrow="tomorrow", morng="morning")
+    return aliases
+
+
+ALIASES = typo_aliases()
 
 
 def schedule_tokens(s, now):
@@ -23,44 +62,36 @@ def schedule_tokens(s, now):
             days.add(dt.date.fromisoformat(date))
         except ValueError:
             days.add(None)
-    months = "january february march april may june july august september october november december".split()
-    for month, name in enumerate(months, 1):
-        for match in re.finditer(
-            r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:"
-            + name
-            + "|"
-            + name[:3]
-            + r")\b(?:,?\s+(\d{4}))?",
-            s,
-        ):
-            year = (
-                int(match[2])
-                if match[2]
-                else now.year + int(now.month == 12 and month == 1)
-            )
-            try:
-                days.add(dt.date(year, month, int(match[1])))
-            except ValueError:
-                days.add(None)
-    for i, word in enumerate(WEEK):
-        if re.search(r"\b" + word + r"\b", s):
-            days.add(now + dt.timedelta(days=(i - now.weekday()) % 7))
+    for m in CALENDAR.finditer(s):
+        month = MONTH_NAMES[m[2] or m[3]]
+        year = int(m[5]) if m[5] else now.year + int(now.month == 12 and month == 1)
+        try:
+            days.add(dt.date(year, month, int(m[1] or m[4])))
+        except ValueError:
+            days.add(None)
+
+    def canonical(m):
+        word = m[0]
+        if word in WEEK_NAMES:
+            days.add(now + dt.timedelta(days=(WEEK_NAMES[word] - now.weekday()) % 7))
+        return ALIASES.get(word, word)
+
+    s = WORDS.sub(canonical, s)
     for offset, pattern in DAYS:
-        if re.search(pattern, s):
+        s, hits = re.subn(pattern, " ", s)
+        if hits:
             days.add(now + dt.timedelta(days=offset))
-            s = re.sub(pattern, " ", s)
-    slots = {i for i, p in enumerate(SLOTS) if re.search(p, s)}
-    return days, slots
+    return days, {i for i, p in enumerate(SLOTS) if re.search(p, s)}
 
 
-def proposal(c, s, now):
-    days, slots = schedule_tokens(s, now)
+def proposal(c, s, now, tokens=None):
+    days, slots = tokens if tokens is not None else schedule_tokens(s, now)
     s = re.sub(r"\bnahi (?:tha|thi|the)\b", "", s)
     ambiguous = (
         len(days) > 1
         or len(slots) > 1
         or re.search(
-            r"\b(?:not|never|instead of|except|avoid|don't|won't|can't|cannot|doesn't|unavailable|impossible|travelling|traveling|out|away|busy|on vacation|absent|next|nahi|mat|or|at \d+)\b|नहीं|मत |வேண்டாம்|வராதீர்கள்|\b\d{1,2}[:./]\d{1,2}|\b\d+\s*(?:am|pm)\b",
+            r"\b(?:not|never|instead of|except|avoid|don't|dont|won't|wont|can't|cant|cannot|doesn't|doesnt|unavailable|miss|no longer|unlikely|bad time|too early|too late|impossible|travelling|traveling|out|away|busy|on vacation|absent|next|nahi|nhi|mat|or|at \d+|between|before \d+|after \d+)\b|नहीं|मत |வேண்டாம்|வராதீர்கள்|\b\d{1,2}[:./]\d{1,2}|\b\d+\s*(?:am|pm)\b",
             s,
         )
     )
@@ -74,9 +105,9 @@ def proposal(c, s, now):
     if not days and not slots:
         return None
     if days:
-        c["date"] = str(days.pop())
+        c["date"] = str(next(iter(days)))
     if slots:
-        c["slot"] = slots.pop()
+        c["slot"] = next(iter(slots))
     if "date" not in c or "slot" not in c:
         return None
     if dt.date.fromisoformat(c["date"]) < now:

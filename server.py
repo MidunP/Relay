@@ -8,7 +8,6 @@ import json
 import os
 import re
 import sqlite3
-import statistics
 import threading
 import time
 import urllib.parse as url
@@ -17,11 +16,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 
-from agent import acknowledge, log, say, start, tick, today, turn
+import queue_store
+from agent import IntentIndex, acknowledge, log, say, start, tick, today, turn
 from policies import allowed, policy
 from tms import open_events, request
 
-model = dict(enumerate(json.loads(Path("model.json").read_text())))
+model = IntentIndex(json.loads(Path("model.json").read_text()))
 key = os.getenv("TMS_KEY", "")
 password = os.getenv("OPS_PASSWORD", "")
 enabled = os.getenv("ENABLE_EVAL") == "1"
@@ -31,6 +31,7 @@ db.execute(
     "create table if not exists chats(id primary key, scope, awb, data, unique(scope,awb))"
 )
 db.execute("create table if not exists optouts(contact primary key)")
+queue_store.setup(db)
 lock = threading.RLock()
 locks = collections.defaultdict(threading.RLock)
 secrets = {}
@@ -61,6 +62,7 @@ def conversation_lock(cid):
 
 
 def store_record(c):
+    queue_store.update(db, c)
     db.execute(
         "insert into chats values(?,?,?,?) on conflict(id) do update set data=excluded.data",
         (c["id"], c["scope"], c["awb"], json.dumps(c)),
@@ -220,9 +222,12 @@ def recover(cid):
 def recovery_worker():
     while True:
         time.sleep(15)
-        for c in read("data like ?", ('%"retry":%',)):
-            if c.get("retry"):
-                recover(c["id"])
+        with lock:
+            due = db.execute(
+                "SELECT id FROM queue WHERE retry<=?", (time.time(),)
+            ).fetchall()
+        for (cid,) in due:
+            recover(cid)
 
 
 def poll():
@@ -239,7 +244,9 @@ def timer():
     while True:
         time.sleep(20)
         with lock:
-            for c in read():
+            for c in read(
+                "id IN (SELECT id FROM queue WHERE reminder<=?)", (time.time(),)
+            ):
                 if c["state"] == "waiting":
                     n = len(c["events"])
                     tick(c, time.time() - c["events"][0][0])
@@ -252,51 +259,11 @@ def desk(query):
     args = url.parse_qs(query)
     term = args.get("q", [""])[0].casefold()
     state = args.get("state", [""])[0]
-    rows = read("scope=?", (scope(key),))
-    done = [r for r in rows if r["state"] == "resolved"]
-    durations = [
-        (
-            next(
-                (
-                    ts
-                    for ts, w, t in r["events"]
-                    if w == "system" and t.startswith("Acknowledged")
-                ),
-                r["events"][-1][0],
-            )
-            - r["events"][0][0]
+    with lock:
+        result = queue_store.page(
+            db, scope(key), term, state, int(args.get("page", ["1"])[0])
         )
-        / 60
-        for r in done
-    ]
-    rescued = sum(r.get("action") in ["reattempt", "address_update"] for r in done)
-    totals = dict(
-        contacts=sum(any(e[1] == "agent" for e in r["events"]) for r in rows),
-        resolved=len(done),
-        rescued=rescued,
-        median=round(statistics.median(durations), 1) if done else None,
-    )
-    filtered = [
-        r
-        for r in rows
-        if (not state or r["state"] == state)
-        and term in (r["brand"] + " " + r["awb"]).casefold()
-    ]
-    pages = max(1, (len(filtered) + 49) // 50)
-    page = max(1, min(pages, int(args.get("page", ["1"])[0])))
-    items = []
-    for r in filtered[(page - 1) * 50 : page * 50]:
-        item = public(r)
-        del item["events"]
-        items.append(item)
-    return dict(
-        simulation=not bool(key),
-        items=items,
-        page=page,
-        pages=pages,
-        total=len(filtered),
-        metrics=totals,
-    )
+    return dict(simulation=not bool(key), **result)
 
 
 def public(c):
