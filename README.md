@@ -1,0 +1,39 @@
+# Relay • Dellivery NDR Rescue
+
+Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
+
+## Run locally
+
+Use Python 3.11+ from this folder. No packages or API keys required.
+
+    python server.py
+
+Open http://127.0.0.1:8080 in a browser. The default five synthetic shipments use simulated writes. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. A new DB filename gives a clean demo.
+
+## Configuration and access
+
+Set environment variables in the shell or hosting dashboard before startup. See .env.example. No dotenv loader. Local login is disabled on loopback. Setting OPS_PASSWORD binds all interfaces and enables HTTP Basic login with username ops and the configured password. Use TLS. Give reviewers a dedicated sandbox login separately. Customer links grant access to one conversation to anyone holding the link. Keep them private.
+
+Set TMS_KEY for real sandbox polling. Leave blank for the simulator. Use ENABLE_EVAL=1 for the competition. The evaluator supplies its own key, isolated from the desk by tenant. Both POST routes accept application/json.
+
+    /api/eval/conversations                 {"awb":"…","tms_api_key":"…"}
+    /api/eval/conversations/{id}/messages   {"text":"Tomorrow morning"}
+
+The first returns conversation_id and messages. The second waits for the action and returns messages. Each message has text. STOP returns an empty array of replies.
+
+Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PASSWORD, ENABLE_EVAL=1 and a dedicated sandbox TMS_KEY. Place behind HTTPS with body logging off, path redaction, request limits and a timeout above 120s. Verify incognito access and both hooks after deploy. Keep available through 31 Jan. Deployment unverified.
+
+## Tests
+
+    python -m unittest -v
+    python evaluate.py /path/to/sample_conversations.jsonl
+
+Get the JSONL from the official pilot pack. Evaluation regenerates model.json. On 21 Dec, seven tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+
+## Feature status
+
+Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice, brand preferences or payment collection. No automatic resolution of ambiguous writes. See ARCHITECTURE.md for recovery limits.
+
+## AI usage log
+
+21 Dec — OpenAI Codex inspected the supplied pack and sandbox, drafted and implemented the Python service, classifier, HTML clients, documentation and tests, replayed samples and exercised a sandbox reschedule. Runtime inference uses a local character-trigram nearest-neighbour model and deterministic policy. No hosted LLM. The entrant should independently review, modify and explain the work, verify competition AI rules and make only accurate authorship declarations.

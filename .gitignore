@@ -1,0 +1,6 @@
+relay.db*
+*.db*
+.env
+__pycache__/
+*.jsonl
+*.zip

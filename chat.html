@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Relay • Delivery support</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:520px;background:#e7ebe7;font:16px/1.5 system-ui;color:#18362e}main{display:flex;flex-direction:column;height:100dvh;background:#f4efe6}header{padding:18px;background:#16574c;color:white}small{display:block;font-size:12px}section{flex:1;overflow:auto;padding:18px}p{padding:10px 14px;border-radius:3px 17px 17px;background:white;width:fit-content;max-width:86%;overflow-wrap:anywhere;box-shadow:0 1px 2px #0001}.customer{background:#d5fbc7;margin-left:auto;border-radius:17px 3px 17px 17px}form{display:flex;padding:12px;gap:10px}input,button{border:none;border-radius:24px;padding:13px;font:inherit}input{flex:1;min-width:0}button{background:#16574c;color:white}footer{text-align:center;font-size:12px;padding:8px}
+</style><main><header><b>↗ Relay · Delivery support</b><small>Dellivery · English / Hinglish / हिन्दी / தமிழ்</small></header><section></section><footer>Send STOP to opt out</footer><form><input required maxlength="1500" placeholder="Message" aria-label="Message"><button>Send</button></form></main>
+<script>
+let feed=document.querySelector('section'),input=document.querySelector('input'),btn=document.querySelector('button'),last=0
+async function refresh(){let r=await fetch(location.pathname+'/feed');if(!r.ok)return
+let rows=await r.json();if(rows.length<=last)return
+for(let [ts,w,t] of rows.slice(last)){let p=document.createElement('p');p.className=w;p.textContent=t;feed.append(p)}
+last=rows.length;feed.scrollTop=feed.scrollHeight}
+document.querySelector('form').onsubmit=async e=>{e.preventDefault();btn.disabled=true
+try{let r=await fetch(location.pathname+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:input.value})});if(r.ok)input.value='';else document.querySelector('footer').textContent='Could not confirm. Please check with support.';await refresh()}finally{btn.disabled=false}}
+refresh();setInterval(refresh,3000)
+</script></html>
