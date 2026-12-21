@@ -222,6 +222,23 @@ def resume_or_route(conversation, text):
     return False
 
 
+def next_prompt(c):
+    """Ask only for missing fields. A bare yes cannot fill a missing value."""
+    if c["topic"] == "address_update":
+        fields = c["fields"]
+        if fields.get("line1"):
+            if fields.get("landmark") and not fields.get("pincode"):
+                return say(c, "need_pin")
+            if fields.get("pincode") and not fields.get("landmark"):
+                return say(c, "need_landmark")
+    if c["topic"] == "reattempt":
+        if c.get("date") and not c.get("slot"):
+            return say(c, "need_slot")
+        if c.get("slot") and not c.get("date"):
+            return say(c, "need_date")
+    return say(c, c["topic"])
+
+
 def turn(c, t, model, api):
     clean = signals.normalize(t)
     s = clean.lower()
@@ -347,7 +364,7 @@ def turn(c, t, model, api):
         if c["topic"] in ["prepaid", "rto"] and c.pop("opening_offer", False):
             a = c["topic"]
         else:
-            return reply(say(c, c["topic"]))
+            return reply(next_prompt(c))
     elif signals.PRICE_REQUEST.search(s):
         a = "no_promise"
     elif (
@@ -359,7 +376,7 @@ def turn(c, t, model, api):
         c.pop("slot", None)
         if c["topic"] in ("prepaid", "rto"):
             c["topic"] = "clarify"
-        return reply(say(c, c["topic"]))
+        return reply(next_prompt(c))
     elif has(
         r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
     ):
@@ -372,7 +389,7 @@ def turn(c, t, model, api):
         c["fields"].clear()
         if c["topic"] in ("prepaid", "rto"):
             c["topic"] = "clarify"
-        return reply(say(c, c["topic"]))
+        return reply(next_prompt(c))
     elif has(
         r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b"
     ):

@@ -37,7 +37,7 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python load_check.py --clients 32 --chats 96
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 70 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. During the pre-deployment audit, 97 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
@@ -77,6 +77,8 @@ The desk cost calculator divides operator-entered pilot spend by acknowledged ad
 Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The shipped profiles are illustrative. Tone selects a neutral, formal or warm greeting. Languages use en, hi, hinglish or ta. The first allowed language is the fallback for handoff. Actions are reattempt, address_update, prepaid and rto. Omitted fields inherit defaults. STOP always takes priority. Unsupported actions and languages move to desk review. New policies apply to pending confirmations and retry checks.
 
 ## Engineering notes
+
+See the [Round 2 audit](docs/readiness.md) for the scoring checklist, security boundaries and remaining submission checks.
 
 - [Cold conversation tests](docs/fresh-evaluation.md) and [earlier routing comparison](docs/generalization.md)
 - [Traffic, latency, memory and live sandbox results](docs/load.md)

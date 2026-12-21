@@ -1,6 +1,6 @@
 """Single-process TMS transport. Share one start-time budget per tenant key."""
 
-import collections
+import hashlib
 import json
 import math
 import random
@@ -11,7 +11,10 @@ import urllib.request as u
 from email.utils import parsedate_to_datetime
 from http.client import IncompleteRead
 
-locks = collections.defaultdict(threading.RLock)
+# Stripes bound lock memory. The per-tenant schedule uses fingerprints only.
+locks = tuple(threading.RLock() for _ in range(256))
+schedule_lock = threading.Lock()
+last_cleanup = 0.0
 next_start = {}
 
 
@@ -28,7 +31,9 @@ def retry_after(value):
 
 
 def request(k, path, data=None, idem=None):
-    headers = {"Authorization": "Bearer " + k, "Content-Type": "application/json"}
+    global last_cleanup
+    tenant = hashlib.sha256(k.encode()).digest()
+    headers = {"Content-Type": "application/json"}
     if idem:
         headers["Idempotency-Key"] = idem
     req = u.Request(
@@ -36,11 +41,20 @@ def request(k, path, data=None, idem=None):
         None if data is None else json.dumps(data).encode(),
         headers,
     )
+    req.add_unredirected_header("Authorization", "Bearer " + k)
     for n in range(6):
         wait = 2**n * 0.35 + random.random() * 0.3
-        with locks[k]:
-            time.sleep(max(0, next_start.get(k, 0) - time.monotonic()))
-            next_start[k] = time.monotonic() + 2.05
+        with locks[tenant[0]]:
+            with schedule_lock:
+                now = time.monotonic()
+                if now - last_cleanup >= 60:
+                    for expired in [t for t, due in next_start.items() if due <= now]:
+                        del next_start[expired]
+                    last_cleanup = now
+                delay = max(0, next_start.get(tenant, 0) - now)
+            time.sleep(delay)
+            with schedule_lock:
+                next_start[tenant] = time.monotonic() + 2.05
             try:
                 with u.urlopen(req, timeout=10) as res:
                     raw = res.read()
@@ -54,7 +68,10 @@ def request(k, path, data=None, idem=None):
                 ex.close()
                 if ex.code == 429 or (ex.code == 503 and ex.headers.get("Retry-After")):
                     wait = max(wait, retry_after(ex.headers.get("Retry-After", "5")))
-                    next_start[k] = max(next_start[k], time.monotonic() + wait)
+                    with schedule_lock:
+                        next_start[tenant] = max(
+                            next_start.get(tenant, 0), time.monotonic() + wait
+                        )
                 elif ex.code < 500:
                     raise
             except (OSError, ValueError, IncompleteRead):

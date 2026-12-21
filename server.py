@@ -584,7 +584,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def send(self, x, status=200, html=False, mime=None):
         body = x if html else json.dumps(x).encode()
+        script_policy = "'self'"
+        if html and not mime and b"<script>" in body:
+            nonce = uuid.uuid4().hex
+            body = body.replace(b"<script>", f'<script nonce="{nonce}">'.encode())
+            script_policy += f" 'nonce-{nonce}'"
         self.send_response(status)
+        self.send_header(
+            "Content-Security-Policy",
+            f"default-src 'self'; script-src {script_policy}; style-src 'self' 'unsafe-inline'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        )
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
         if status == 401:
             self.send_header("WWW-Authenticate", 'Basic realm="Relay"')
         self.send_header(
@@ -606,6 +620,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_api(self, post):
         try:
+            if post and self.headers.get("Sec-Fetch-Site") == "cross-site":
+                return self.send({}, 403)
             path = self.path.split("?")[0]
             if not post and path == "/healthz":
                 with lock:
@@ -676,6 +692,11 @@ class Handler(BaseHTTPRequestHandler):
                         )
                     )
                 return self.send({}, 404)
+            if (
+                self.headers.get("Transfer-Encoding")
+                or len(self.headers.get_all("Content-Length", [])) != 1
+            ):
+                return self.send({}, 400)
             size = int(self.headers.get("Content-Length", 0))
             if (
                 not 0 < size <= 8192

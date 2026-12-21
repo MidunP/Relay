@@ -4,3 +4,10 @@ relay.db*
 __pycache__/
 *.jsonl
 *.zip
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.safetensors

@@ -57,6 +57,26 @@ class Checks(unittest.TestCase):
         self.turn("Flat 7, Gandhi Road, near Bank, 110001")
         self.turn("yes")
         self.api.assert_called_once_with("pin", "110001")
+        self.assertEqual(self.c["events"][-1][2], s.say(self.c, "need_pin"))
+        self.api.return_value = True
+        self.turn("110002")
+        self.assertEqual(self.api.call_count, 2)
+        self.turn("yes")
+        self.api.assert_called_with(
+            "address_update",
+            dict(
+                line1="Flat 7, Gandhi Road",
+                landmark="Bank",
+                pincode="110002",
+                city="Delhi",
+            ),
+        )
+
+    def test_partial_address_asks_for_missing_landmark(self):
+        self.turn("Flat 7, Gandhi Road, 110001")
+        self.turn("yes")
+        self.assertEqual(self.c["events"][-1][2], s.say(self.c, "need_landmark"))
+        self.api.assert_called_once_with("pin", "110001")
 
     @patch("tms.time.sleep")
     @patch("tms.u.urlopen")
@@ -412,3 +432,59 @@ class Channels(unittest.TestCase):
         self.assertEqual(view()["pending"], "rto")
         self.post(path + "/messages", {"text": "STOP", "revision": first["revision"]})
         self.assertEqual(view()["state"], "blocked")
+
+    def test_customer_security_headers_and_script(self):
+        import re
+
+        c = s.demo_case("missed")
+        nonces = set()
+        for _ in range(2):
+            with u.urlopen(self.root + "/chat/" + c["chat_token"]) as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+                self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+                policy = response.headers["Content-Security-Policy"]
+                self.assertIn("frame-ancestors 'none'", policy)
+                nonce = re.search(
+                    r'<script nonce="([a-f0-9]+)">', response.read().decode()
+                )[1]
+                self.assertIn("'nonce-" + nonce + "'", policy)
+                nonces.add(nonce)
+        self.assertEqual(len(nonces), 2)
+
+    def test_cross_site_browser_write_refused(self):
+        c = s.demo_case("missed")
+        req = u.Request(
+            self.root + "/chat/" + c["chat_token"] + "/messages",
+            json.dumps({"text": "tomorrow morning"}).encode(),
+            {"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+        )
+        with self.assertRaises(err.HTTPError) as ex:
+            u.urlopen(req)
+        ex.exception.close()
+        self.assertEqual(ex.exception.code, 403)
+        self.assertEqual(s.read("id=?", (c["id"],))[0], c)
+
+    def test_tenant_rate_state_and_transport_headers(self):
+        marker = "test-only-transport"
+        with patch("tms.u.urlopen") as remote, patch("tms.next_start", {}) as budget:
+            remote.return_value.__enter__.return_value.read.return_value = b"{}"
+            tms.request(marker, "ndr")
+            req = remote.call_args.args[0]
+            self.assertEqual(req.get_header("Authorization"), "Bearer " + marker)
+            self.assertNotIn("Authorization", req.headers)
+            self.assertEqual(len(budget), 1)
+            self.assertNotIn(marker, budget)
+
+    def test_private_chat_excluded_from_request_logs(self):
+        import contextlib, io
+
+        c = s.demo_case("missed")
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
+            self.post(
+                "/chat/" + c["chat_token"] + "/messages",
+                {"text": "Flat 14, Iris Lane, 400021"},
+            )
+        for private in ("Iris Lane", "400021", c["chat_token"]):
+            self.assertNotIn(private, out.getvalue())
