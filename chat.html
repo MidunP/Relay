@@ -17,13 +17,13 @@
       }
       body {
         margin: 0;
-        background: radial-gradient(ellipse at 20% 5%, #dedfff, transparent 60%), #eef1fb;
+        background: white;
         font:
           15px/1.5 "Segoe UI Variable Text",
           "Segoe UI",
           system-ui,
           sans-serif;
-        color: #1a213b;
+        color: #1d1d1f;
         display: grid;
         place-items: center;
         min-height: 100dvh;
@@ -36,9 +36,6 @@
         overflow: hidden;
         background: #fff;
         border-radius: 24px;
-        box-shadow:
-          0 32px 100px #24316b20,
-          0 2px 7px #24316b0c;
       }
       header,
       .package,
@@ -54,18 +51,12 @@
         gap: 12px;
       }
       header {
-        padding: 17px 21px;
-        background: #141b33;
-        color: white;
-        padding-top: max(17px, env(safe-area-inset-top));
+        padding: max(16px, env(safe-area-inset-top)) 20px 16px;
+        border-bottom: 1px solid #e5e5e7;
       }
       .logo {
-        justify-content: center;
-        background: #ffffff11;
-        border: 1px solid #ffffff21;
-        border-radius: 13px;
-        width: 43px;
-        height: 43px;
+        display: grid;
+        place-items: center;
       }
       header b {
         font-size: 19px;
@@ -75,11 +66,11 @@
       time,
       footer {
         display: block;
-        color: #67708a;
+        color: #67676c;
         font-size: 12px;
       }
       header small {
-        color: #d1d6eb;
+        color: #67676c;
       }
       button,
       input {
@@ -101,19 +92,16 @@
         cursor: default;
       }
       button:focus-visible {
-        outline: 3px solid #a0a0ff;
+        outline: 3px solid #0071e3;
       }
       header button {
         margin-left: auto;
-        border-radius: 50%;
-        width: 38px;
-        height: 38px;
-        padding: 0;
-        background: #ffffff0c;
+        color: #0066cc;
+        padding: 8px;
       }
       .package {
         padding: 13px 20px;
-        border-bottom: 1px solid #e3e7f1;
+        border-bottom: 1px solid #dcdce0;
         gap: 13px;
       }
       .package div {
@@ -130,14 +118,11 @@
       }
       #state {
         margin-left: auto;
-        background: #eff0ff;
-        color: #484abf;
-        border-radius: 20px;
-        padding: 5px 10px;
-        font-size: 12px;
-        font-weight: 600;
-        text-align: center;
-        max-width: 45%;
+        font-size: 13px;
+        color: #86510b;
+        font-weight: 550;
+        max-width: 42%;
+        text-align: right;
       }
       #state.done {
         background: #dff7ed;
@@ -147,19 +132,16 @@
         flex: 1;
         overflow: auto;
         scrollbar-width: thin;
-        scrollbar-color: #d4d7e9 transparent;
+        scrollbar-color: #dcdce0 transparent;
         background-color: #f5f6fc;
-        background-image: radial-gradient(#e5e8f5 0.85px, transparent 0.95px);
-        background-size: 16px 16px;
+        background: white;
+
         padding: 19px 18px 8px;
       }
       .day {
-        background: #e9ebf5;
-        width: fit-content;
-        margin: 0 auto 17px;
-        border-radius: 20px;
-        padding: 3px 11px;
-        font-size: 11.5px;
+        text-align: center;
+        margin: 0 auto 20px;
+        font-weight: 550;
       }
       .row {
         align-items: flex-start;
@@ -170,29 +152,20 @@
         max-width: 83%;
         min-width: 0;
       }
-      .row svg {
-        width: 29px;
-        height: 29px;
-        padding: 5px;
-        background: #e5e5ff;
-        border-radius: 50%;
-        flex-shrink: 0;
-      }
       .row b {
         font-size: 12px;
-        color: #514fc5;
+        color: #0068d5;
         display: block;
         margin-bottom: 4px;
       }
       p {
         margin: 0;
-        border-radius: 4px 17px 17px;
-        background: white;
-        padding: 11px 14px;
-        border: 1px solid #e6e8f2;
-        overflow-wrap: anywhere;
         white-space: pre-line;
-        box-shadow: 0 2px 3px #17203905;
+        overflow-wrap: anywhere;
+        line-height: 1.42;
+        background: #ececef;
+        padding: 11px 15px;
+        border-radius: 20px 20px 20px 5px;
       }
       time {
         font-size: 11px;
@@ -204,9 +177,9 @@
       }
       .customer p {
         color: white;
-        background: #5454d9;
-        border-radius: 17px 4px 17px 17px;
-        border-color: #5454d9;
+        background: #0068d5;
+        border-radius: 20px 20px 5px 20px;
+        border-color: #0068d5;
       }
       .customer time {
         text-align: right;
@@ -221,9 +194,9 @@
       }
       #tools button,
       .options button {
-        color: #494ac7;
+        color: #0068d5;
         background: white;
-        border: 1px solid #d7d9f8;
+        border: 1px solid #dcdce0;
         border-radius: 22px;
         font-size: 13px;
       }
@@ -231,9 +204,9 @@
       .options button[aria-pressed="true"],
       form button,
       .primary {
-        background: #5354d9;
+        background: #0068d5;
         color: #fff;
-        border-color: #5354d9;
+        border-color: #0068d5;
       }
       #tools button:hover,
       .options button:hover,
@@ -242,13 +215,13 @@
       }
       form {
         margin: 14px 16px 0;
-        border: 1px solid #dce0ec;
+        border: 1px solid #dcdce0;
         border-radius: 25px;
         padding: 5px 6px 5px 16px;
       }
       form:focus-within {
-        border-color: #8989ed;
-        box-shadow: 0 0 0 3px #5856df12;
+        border-color: #0068d5;
+        box-shadow: 0 0 0 3px #0071e312;
       }
       input {
         min-width: 0;
@@ -339,15 +312,64 @@
           margin-bottom: 6px;
         }
       }
+      body {
+        background: #f5f5f7;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      main {
+        box-shadow:
+          0 8px 42px #0000000d,
+          0 0 0 1px #0000000a;
+      }
+      section {
+        background: white;
+      }
+      .package {
+        background: #fafafa;
+      }
+      #tools {
+        border-top: 1px solid #eee;
+      }
+      #tools button {
+        font-size: 14px;
+        padding: 9px 16px;
+      }
+      form button {
+        width: 34px;
+        height: 34px;
+      }
+      input {
+        font-size: 16px;
+      }
+      .row b {
+        color: #626267;
+        font-weight: 500;
+        margin-left: 8px;
+      }
+      .row {
+        margin-bottom: 21px;
+      }
+      @media (max-height: 700px) {
+        .row {
+          margin-bottom: 9px;
+        }
+      }
     </style>
   </head>
   <body>
     <main>
       <header>
         <div class="logo">
-          <svg width="31" height="30" viewBox="0 0 34 32" aria-hidden="true">
-            <path d="M1 6h16l7 10-7 10H1l7-10z" fill="#8489ff" />
-            <path d="M12 6h10l8 10-8 10H12l8-10z" fill="white" />
+          <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="#171719" />
+            <path
+              d="M8 27V9h12a6 6 0 0 1 0 12h-5l9 7M8 15h6"
+              fill="none"
+              stroke="white"
+              stroke-width="3.6"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
           </svg>
         </div>
         <div><b>Relay</b><small id="support">Delivery support</small></div>
@@ -366,15 +388,17 @@
         </button>
       </header>
       <div class="package" hidden>
-        <svg width="51" height="48" viewBox="0 0 54 50" aria-hidden="true">
-          <ellipse cx="27" cy="43" rx="25" ry="5" fill="#eeeeff" />
-          <path fill="#d7d7ff" d="M5 12 27 2l22 10-22 11z" />
-          <path fill="#9c9cf2" d="M5 12l22 11v24L5 35z" />
-          <path fill="#6363d6" d="M27 23l22-11v23L27 47z" />
-          <path fill="#8082e8" d="m13 8 7-3 22 10-7 4z" />
-          <path fill="#4142a7" d="m35 19 7-4v9l-7 4z" />
-          <path fill="white" d="m9 24 11 6v7L9 31z" />
-          <path d="m11 27 7 4m-7-2 4 2" stroke="#6567bf" />
+        <svg
+          width="35"
+          height="36"
+          viewBox="0 0 36 36"
+          fill="none"
+          stroke="#363638"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m4 11 14-7 14 7v15l-14 7-14-7zM4 11l14 7 14-7M18 18v15M11 7.5l14 7V20" />
         </svg>
         <div><b id="brand"></b><small id="awb"></small></div>
         <span id="state"></span>
@@ -399,7 +423,7 @@
             stroke-linejoin="round"
             stroke-width="2"
           >
-            <path d="M3 10 21 3l-7 18-3-8zM11 13 21 3" />
+            <path d="M12 21V3M4 11l8-8 8 8" />
           </svg>
         </button>
       </form>
@@ -541,9 +565,6 @@
           const row = make("div", "", "row " + who),
             body = make("div");
           if (who !== "customer") {
-            const logo = document.querySelector(".logo svg").cloneNode(true);
-            logo.lastElementChild.setAttribute("fill", "#5153d2");
-            row.append(logo);
             body.append(make("b", who === "agent" ? "Relay AI" : $("support").textContent));
           }
           const prefix = c.brand + " · " + c.awb + " ";

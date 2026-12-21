@@ -11,14 +11,21 @@
     <header>
       <div class="wrap bar">
         <div class="logo">
-          <svg width="34" height="32" viewBox="0 0 34 32" fill="none" aria-hidden="true">
-            <path d="M1 6h16l7 10-7 10H1l7-10z" fill="#8489ff" />
-            <path d="M12 6h10l8 10-8 10H12l8-10z" fill="#fff" /></svg
+          <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="#171719" />
+            <path
+              d="M8 27V9h12a6 6 0 0 1 0 12h-5l9 7M8 15h6"
+              fill="none"
+              stroke="white"
+              stroke-width="3.6"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            /></svg
           >Relay
         </div>
         <nav>
-          <button class="selected" id="deskTab" data-icon="grid">Rescue desk</button
-          ><button id="analytics" data-icon="chart">Analytics</button>
+          <button class="selected" id="deskTab">Rescue desk</button
+          ><button id="analytics">Analytics</button>
         </nav>
         <div class="right">
           <button id="mode" aria-label="Connection details"><i></i><span>Connecting</span></button
@@ -43,7 +50,7 @@
           <button id="refresh" title="Refresh queue" aria-label="Refresh queue" data-icon="refresh">
             <span id="sync" role="status">Syncing</span>
           </button>
-          <button id="new" class="primary" data-icon="plus" hidden>New demo case</button>
+          <button id="new" class="primary" data-icon="plus" hidden>New case</button>
         </div>
       </div>
       <div id="notice" role="alert"></div>
@@ -102,7 +109,7 @@
               title="Open customer chat"
               data-icon="external"
             ></a>
-            <button id="take" data-icon="user">Take over</button>
+            <button id="take">Take over</button>
           </div>
           <div id="feed" role="log" aria-label="Conversation"></div>
           <div class="pad bottom">
@@ -143,7 +150,7 @@
     </main>
     <dialog id="dialog">
       <form id="create">
-        <h2>New demo case</h2>
+        <h2>New case</h2>
         <p>Open a fresh shipment with simulated TMS updates.</p>
         <label
           >Delivery scenario<select id="scenario">

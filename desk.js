@@ -59,28 +59,25 @@ function cost() {
 }
 $("spend").oninput = cost;
 const paths = {
-  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
-  chart: "M4 20V10m7 10V4m7 16v-7",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3v.1",
   refresh: "M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8m-1 6a9 9 0 0 0 17 2",
   plus: "M12 4v16M4 12h16",
-  filter: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
+  filter: "M2 6h20M6 12h12M10 18h4",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
   info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.2",
-  external: "M14 3h7v7m0-7L10 14M9 5H4v15h15v-5",
+  external: "M5 19 19 5M6 5h13v13",
   user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0",
-  send: "M3 10 21 3l-7 18-3-8zM11 13 21 3",
+  send: "M12 20V4m-7 7 7-7 7 7",
   x: "M6 6l12 12M6 18 18 6",
   package: "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 4l9 5",
-  chat: "M3 4h18v13H9l-6 4z M7 9h10M7 13h6",
+  chat: "M21 11c0 4-4 7-9 7h-1l-5 3 .7-4.4A7 7 0 0 1 3 11c0-4 4-7 9-7s9 3 9 7Z",
   check: "M21 11v1a9 9 0 1 1-6-8M9 11l3 3 9-10",
   trend: "M3 18l7-7 4 4 7-10M14 5h7v7",
   time: "M12 7v5l4 3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
   globe: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20",
   copy: "M8 8h12v13H8zM4 16V3h12",
-  ai: "M10 3Q10 12 1 13Q10 13 10 22Q11 13 19 13Q10 12 10 3M19 2v6m-3-3h6",
 };
 function icon(name) {
   const slot = node("span");
@@ -89,42 +86,16 @@ function icon(name) {
   return slot.firstChild;
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
-function pill(name) {
-  const el = node("span", "", "pill");
-  el.append(icon(name));
-  return el;
-}
-function spark(values, i) {
-  const good = values.filter((x) => x != null);
-  if (good.length < 2) return "";
-  const min = Math.min(...good),
-    range = Math.max(...good) - min;
-  const points = values.map((v, j) =>
-    v == null ? null : [2 + 10 * j, range ? 36 - (31 * (v - min)) / range : 20],
-  );
-  let line = "",
-    fill = "";
-  points.forEach((p, j) => {
-    if (!p) return;
-    const prev = points[j - 1];
-    const part = prev
-      ? " C" + (p[0] - 5) + " " + prev[1] + " " + (p[0] - 5) + " " + p[1] + " " + p
-      : " M" + p;
-    line += part;
-    fill += prev ? part : "M" + p[0] + " 48 L" + p;
-    if (!points[j + 1]) fill += " L" + p[0] + " 48Z";
-  });
-  return (
-    '<svg class="spark" aria-hidden="true" viewBox="0 0 114 48"><defs><linearGradient id="g' +
-    i +
-    '" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#g' +
-    i +
-    ')" d="' +
-    fill +
-    '"/><path stroke="currentColor" stroke-width="2.3" fill="none" d="' +
-    line +
-    '"/></svg>'
-  );
+function histogram(values) {
+  const graph = node("span", "", "histogram");
+  graph.setAttribute("aria-hidden", "true");
+  const max = Math.max(1, ...values);
+  for (const value of values) {
+    const bar = node("span");
+    bar.style.height = (value ? Math.max(5, (100 * value) / max) : 0) + "%";
+    graph.append(bar);
+  }
+  return graph;
 }
 let lastStats = "";
 function metrics(m, a) {
@@ -133,36 +104,21 @@ function metrics(m, a) {
   totals = m;
   cost();
   const cards = [
-    ["Contacted", m.contacts, "Opening messages", "chat", "#5354dd", "#ebedff"],
-    ["Resolved", m.resolved, "Confirmed outcomes", "check", "#099c77", "#dff7ee"],
+    ["Contacted", m.contacts, "Opening messages"],
+    ["Resolved", m.resolved, "Confirmed outcomes"],
     [
       "Rescue rate",
       m.contacts ? +((100 * m.rescued) / m.contacts).toFixed(1) + "%" : "—",
       m.rescued + " provisional rescues",
-      "trend",
-      "#9355df",
-      "#f3eaff",
     ],
-    [
-      "Median resolution",
-      m.median == null ? "—" : m.median + " min",
-      "Opening to confirmation",
-      "time",
-      "#eb8d23",
-      "#fff1dc",
-    ],
+    ["Median resolution", m.median == null ? "—" : m.median + " min", "Opening to confirmation"],
   ];
   $("metrics").replaceChildren(
-    ...cards.map(([label, value, hint, name, tone, tint], i) => {
+    ...cards.map(([label, value, hint], i) => {
       const el = node("button", "", "metric");
-      el.style.setProperty("--tone", tone);
-      el.style.setProperty("--tint", tint);
-      el.innerHTML = spark(
-        a.series.map((row) => row[i]),
-        i,
-      );
+      el.append(histogram(a.series.map((row) => row[i])));
       const head = node("span", label, "label");
-      head.prepend(pill(name));
+
       el.append(head, node("strong", value), node("small", hint));
       el.onclick = showReport;
       return el;
@@ -194,6 +150,28 @@ function metrics(m, a) {
       $("breakdown").append(row);
     }
   }
+  if (a.series.length) {
+    const details = node("details"),
+      table = node("table");
+    details.append(node("summary", "View chart values"), table);
+    const header = table.createTHead().insertRow();
+    for (const label of ["Start (IST)", "Contacted", "Resolved", "Rescue rate", "Median"]) {
+      header.append(node("th", label));
+    }
+    const body = table.createTBody();
+    a.series.forEach(([contacts, resolved, rate, minutes], index) => {
+      const start = a.start + ((a.end - a.start) * index) / a.series.length;
+      const row = body.insertRow();
+      row.append(
+        node("th", stamp(start).replace(" IST", "")),
+        node("td", contacts),
+        node("td", resolved),
+        node("td", rate == null ? "—" : rate + "%"),
+        node("td", minutes == null ? "—" : minutes + " min"),
+      );
+    });
+    $("breakdown").append(details);
+  }
   lastStats = key;
 }
 function showReport() {
@@ -218,27 +196,15 @@ function queue(data, chosen) {
   const key = JSON.stringify([data.items, chosen]);
   if (lastQueue === key) return;
   const focus = document.activeElement.dataset.shipment;
-  const palette = [
-    ["#eeeaff", "#7452c8"],
-    ["#ffe8ed", "#bf456c"],
-    ["#dcf4ed", "#0e846c"],
-    ["#ffefdc", "#b16a1d"],
-    ["#e4efff", "#3465c3"],
-  ];
   const items = data.items.map((c) => {
     const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
     item.dataset.shipment = c.id;
     item.setAttribute("aria-pressed", chosen === c.id);
-    const mark = node("span", Array.from(c.brand)[0]?.toUpperCase(), "mark");
-    const [bg, fg] = palette[c.brand.codePointAt(0) % palette.length] || palette[0];
-    mark.style.setProperty("--tile", bg);
-    mark.style.setProperty("--initial", fg);
-    mark.setAttribute("aria-hidden", "true");
     const line = node("div", "", "line"),
       detail = node("div", "", "data");
     line.append(node("b", c.brand), tag(c));
     detail.append(line, node("small", c.awb), node("div", reasons[c.reason] || c.reason, "issue"));
-    item.append(mark, detail);
+    item.append(detail);
     item.onclick = async () => {
       if (await load(c.id)) document.body.classList.add("open");
     };
@@ -331,19 +297,6 @@ function evidence(c) {
         label,
         "event " + (ok ? "success" : w === "customer" ? "customerEvent" : w),
       );
-      el.prepend(
-        pill(
-          ok
-            ? "check"
-            : w === "system"
-              ? "info"
-              : w === "customer"
-                ? "chat"
-                : w === "desk"
-                  ? "user"
-                  : "ai",
-        ),
-      );
       el.append(node("time", stamp(ts)));
       return el;
     })
@@ -403,11 +356,6 @@ function conversation(c) {
     }
     const el = node("div", "", "message " + w),
       wrap = node("div");
-    if (w !== "customer") {
-      const avatar = node("span", "", "avatar");
-      avatar.append(icon(w === "agent" ? "ai" : "user"));
-      el.append(avatar);
-    }
     const author = node(
       "div",
       { agent: "Relay AI", desk: "Operator", customer: "Customer" }[w],
