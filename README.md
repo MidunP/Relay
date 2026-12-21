@@ -2,13 +2,15 @@
 
 Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
 
+[Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
+
 ## Run locally
 
 Use Python 3.11+ from this folder. No packages or API keys required.
 
     python server.py
 
-Open http://127.0.0.1:8080 in a browser. The default five synthetic shipments use simulated writes. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. A new DB filename gives a clean demo.
+Open http://127.0.0.1:8080 in a browser. The default six synthetic shipments use simulated writes. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New demo case to repeat a scenario without deleting history.
 
 ## Configuration and access
 
@@ -28,11 +30,11 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python -m unittest -v
     python evaluate.py /path/to/sample_conversations.jsonl
 
-Get the JSONL from the official pilot pack. Evaluation regenerates model.json. On 21 Dec, 16 tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 27 tests passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
 
 ## Feature status
 
-Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice, brand preferences or payment collection. Interrupted writes get up to three recovery rounds with the original idempotency key. Exhausted cases require manual reconciliation. See ARCHITECTURE.md for recovery limits.
+Working in pilot code — polling, four language modes, local intent recognition, date and slot confirmation, address and PIN checks, prepaid requests, returns, opt-out, one reminder and escalation, desk filters, metrics and template takeover. Serviceability requires sandbox mode. The web channel requires opening a private link. No outbound WhatsApp, voice or payment collection. Interrupted writes get up to three recovery rounds with the original idempotency key. Exhausted cases require manual reconciliation. See ARCHITECTURE.md for recovery limits.
 
 ## AI usage log
 
@@ -54,3 +56,12 @@ Codex implemented and tested additional date parsing, correction handling, retry
 A 2,000-event in-memory import produced 40 queue pages. The last page was about 8 KB before transport headers. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
 
 The desk cost calculator divides operator-entered pilot spend by acknowledged address corrections and bookings. Use carrier data and a control group for actual incremental delivery cost.
+
+
+## Brand configuration
+
+Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The shipped profiles are illustrative. Tone selects a neutral, formal or warm greeting. Languages use en, hi, hinglish or ta. The first allowed language is the fallback for handoff. Actions are reattempt, address_update, prepaid and rto. Omitted fields inherit defaults. STOP always takes priority. Unsupported actions and languages move to desk review. New policies apply to pending confirmations and retry checks.
+
+## Phase three AI usage and verification
+
+21 Dec — Codex separated the TMS transport, built brand controls, redesigned the desk and added channel, policy and transport tests. It ran local unit tests, sample regression and a headless Edge walkthrough. The GitHub workflow is configured for Python 3.11 and 3.13 and a Docker smoke test. Local verification used Python 3.14. Docker Desktop was unavailable. Mount a volume writable by UID 10001 at /data when deploying.

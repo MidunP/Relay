@@ -3,7 +3,12 @@ import json
 import os
 import threading
 import unittest
+import urllib.error as err
+import urllib.request as u
 from unittest.mock import MagicMock, patch
+
+import policies
+import tms
 
 os.environ.update(DB=":memory:", ENABLE_EVAL="1", TMS_KEY="", OPS_PASSWORD="")
 import server as s
@@ -53,8 +58,8 @@ class Checks(unittest.TestCase):
         self.turn("yes")
         self.api.assert_called_once_with("pin", "110001")
 
-    @patch("server.time.sleep")
-    @patch("server.u.urlopen")
+    @patch("tms.time.sleep")
+    @patch("tms.u.urlopen")
     def test_lost_response(self, open_, sleep):
         seen = set()
 
@@ -82,8 +87,8 @@ class Checks(unittest.TestCase):
 
             def post(path, b):
                 return json.load(
-                    s.u.urlopen(
-                        s.u.Request(
+                    u.urlopen(
+                        u.Request(
                             root + "/api/eval/conversations" + path,
                             json.dumps(b).encode(),
                             {"Content-Type": "application/json"},
@@ -92,7 +97,7 @@ class Checks(unittest.TestCase):
                 )
 
             try:
-                self.assertIn(b"Relay", s.u.urlopen(root).read())
+                self.assertIn(b"Relay", u.urlopen(root).read())
                 cid = post("", dict(awb="TEST", tms_api_key="demo"))["conversation_id"]
                 for t in ["kal shaam", "no", "yes", "tomorrow morning", "yes", "yes"]:
                     post("/" + cid + "/messages", dict(text=t))
@@ -228,3 +233,147 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual(len(data["items"]), 1)
         self.assertNotIn("events", data["items"][0])
         self.assertEqual(s.desk("q=page&state=resolved")["total"], 0)
+
+
+class Policies(unittest.TestCase):
+    def setUp(self):
+        self.c = s.demo_case("policy")
+        self.api = MagicMock()
+
+    def test_restricted_action_and_stop(self):
+        s.turn(self.c, "UPI link please", s.model, self.api)
+        self.assertEqual(self.c["state"], "ops")
+        self.api.assert_not_called()
+        s.turn(self.c, "STOP", s.model, self.api)
+        self.api.assert_called_once_with("opt_out", {})
+
+    def test_language_handoff(self):
+        s.turn(self.c, "நாளை காலை", s.model, self.api)
+        self.assertEqual(self.c["state"], "ops")
+        self.assertEqual(self.c["lang"], "en")
+        self.api.assert_not_called()
+
+    def test_invalid_config(self):
+        for value in [
+            {"actions": ["refund"]},
+            {"languages": []},
+            {"tone": "custom"},
+            {"action": []},
+        ]:
+            with self.assertRaises(ValueError):
+                policies.validate({"Brand": value})
+
+    @patch("agent.today", return_value=datetime.date(2026, 12, 21))
+    def test_policy_at_confirmation(self, _):
+        s.turn(self.c, "tomorrow evening", s.model, self.api)
+        self.assertIsNotNone(self.c["pending"])
+        restricted = policies.validate({"Demo Essentials": {"actions": []}})
+        with patch.dict(policies.POLICIES, restricted):
+            s.turn(self.c, "yes", s.model, self.api)
+        self.api.assert_not_called()
+        self.assertEqual(self.c["state"], "ops")
+
+
+class Transport(unittest.TestCase):
+    def test_sparse_pages(self):
+        fetch = MagicMock(
+            side_effect=[
+                {"data": [1], "next_page": 3},
+                {"data": [2], "next_page": None},
+            ]
+        )
+        self.assertEqual(list(tms.open_events("k", fetch)), [1, 2])
+        self.assertTrue(fetch.call_args.args[1].endswith("page=3"))
+
+    def test_cursor_cycle(self):
+        with self.assertRaises(ValueError):
+            list(tms.open_events("k", lambda *_: {"data": [], "next_page": 1}))
+
+    @patch("tms.time.sleep")
+    @patch("tms.u.urlopen")
+    def test_retry_budget(self, open_, sleep):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"{}"
+        open_.side_effect = [
+            err.HTTPError("url", 429, "slow", {"Retry-After": "7"}, None),
+            err.HTTPError("url", 500, "error", {}, None),
+            response,
+        ]
+        tms.request("retry-test", "ndr")
+        self.assertEqual(open_.call_count, 3)
+        self.assertIn(7, [c.args[0] for c in sleep.call_args_list])
+
+    @patch("tms.time.sleep")
+    @patch("tms.u.urlopen")
+    def test_permanent_failure(self, open_, sleep):
+        open_.side_effect = err.HTTPError("url", 400, "invalid", {}, None)
+        with self.assertRaises(err.HTTPError):
+            tms.request("invalid", "ndr")
+        self.assertEqual(open_.call_count, 1)
+
+
+class Channels(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.http = s.ThreadingHTTPServer(("127.0.0.1", 0), s.Handler)
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+        cls.root = f"http://127.0.0.1:{cls.http.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+
+    def post(self, path, data):
+        with u.urlopen(
+            u.Request(
+                self.root + path,
+                json.dumps(data).encode(),
+                {"Content-Type": "application/json"},
+            )
+        ) as r:
+            return json.load(r)
+
+    def test_eval_off(self):
+        with patch("server.enabled", False), self.assertRaises(err.HTTPError) as ex:
+            self.post("/api/eval/conversations", {})
+        ex.exception.close()
+        self.assertEqual(ex.exception.code, 404)
+
+    def test_live_desk_cannot_simulate(self):
+        with patch("server.key", "live-test"):
+            c = s.create(
+                dict(
+                    awb="REVIEW",
+                    brand="test",
+                    customer={},
+                    address={"city": "Delhi"},
+                    reason_code="ADDRESS_ISSUE",
+                ),
+                "live-test",
+            )
+            with self.assertRaises(err.HTTPError) as ex:
+                self.post(
+                    "/api/conversations/" + c["id"] + "/messages", {"text": "yes"}
+                )
+            ex.exception.close()
+            self.assertEqual(ex.exception.code, 403)
+            with self.assertRaises(err.HTTPError) as ex:
+                self.post("/api/demo", {"scenario": "missed"})
+            ex.exception.close()
+            self.assertEqual(ex.exception.code, 403)
+
+    def test_customer_link_and_filtering(self):
+        c = s.demo_case("missed")
+        with self.assertRaises(err.HTTPError) as ex:
+            u.urlopen(self.root + "/chat/" + c["id"])
+        ex.exception.close()
+        self.assertEqual(ex.exception.code, 404)
+        with u.urlopen(self.root + "/chat/" + c["chat_token"] + "/feed") as r:
+            self.assertEqual([e[1] for e in json.load(r)], ["agent"])
+        with self.assertRaises(err.HTTPError) as ex:
+            self.post(
+                "/api/eval/conversations/" + c["id"] + "/messages", {"text": "STOP"}
+            )
+        ex.exception.close()
+        self.assertEqual(ex.exception.code, 403)

@@ -1,61 +1,122 @@
-import collections
+"""Offline regression runner. No TMS credentials or external services required."""
+
+import argparse
 import datetime
 import json
-import sys
+from collections import defaultdict
+from pathlib import Path
+from unittest.mock import patch
 
-import agent as ag
+import agent
 
-with open(sys.argv[1], encoding="utf8") as source:
-    rows = [json.loads(line) for line in source]
-model = ag.train(rows)
-# Export intent features only, without source utterances.
-with open("model.json", "w") as output:
-    json.dump(list(model.values()), output)
-ag.today = lambda: datetime.date(2026, 12, 21)
-stats = collections.Counter()
-for r in rows:
-    c = ag.start(
+MONDAY = datetime.date(2026, 12, 21)
+MODEL_FILE = Path(__file__).with_name("model.json")
+WRITES = {"reattempt", "address_update", "prepaid", "rto", "opt_out"}
+
+
+def replay(row, model):
+    turns = row["customer_turns"]
+    first = sorted(agent.features(turns[0])) if turns else []
+    subset = {i: v for i, v in enumerate(model) if v[0] != first}
+    c = agent.start(
         dict(
             awb="TEST",
-            brand=r["brand"],
-            customer=dict(preferred_language=r["language"]),
-            address=dict(city=r["city"]),
-            reason_code=r["reason_code"],
+            brand=row["brand"],
+            customer={"preferred_language": row["language"]},
+            address={"city": row["city"]},
+            reason_code=row["reason_code"],
         )
     )
     writes = []
 
-    def api(a, d):
-        if a == "pin":
+    def api(action, body):
+        if action == "pin":
             return True
-        writes.append((a, d))
+        writes.append((action, body))
 
-    turns = r["customer_turns"]
-    subset = {k: v for k, v in model.items() if not turns or v[0] != model[turns[0]][0]}
-    for t in turns:
-        ag.turn(c, t, subset, api)
-    ag.tick(c, 1800)
-    ag.tick(c, 3600)
-    g = r["gold"]
-    a = g["action"]
-    ok = c.get("action") == a
-    if a in ["address_update", "reattempt", "rto", "prepaid", "opt_out"]:
-        ok = ok and len(writes) == 1 and writes[0][0] == a
-        if ok and a == "address_update":
-            ok = all(
-                c["payload"][k] == g[k] for k in ["line1", "landmark", "pincode"]
-            ) and (
-                not g["must_reject_pincode"]
-                or any(ag.say(c, "bad") == e[2] for e in c["events"])
-            )
-        if ok and a == "reattempt":
-            ok = c["payload"]["slot"] == g["slot"] and c["payload"]["date"] == str(
-                ag.today() + datetime.timedelta(days=g["day_offset"])
-            )
-    else:
-        ok = ok and not writes
-    if not ok:
-        print(r["conversation_id"], a, c.get("action"))
-    stats[bool(ok)] += 1
-print(stats)
-assert not stats[False]
+    for text in turns:
+        agent.turn(c, text, subset, api)
+    for age in (1800, 1850, 3600, 4200):
+        agent.tick(c, age)
+    return c, writes
+
+
+def matches(c, writes, gold):
+    expected = gold["action"]
+    if c.get("action") != expected:
+        return False
+    if expected not in WRITES:
+        if writes:
+            return False
+        if expected == "no_reply":
+            replies = [e for e in c["events"] if e[1] == "agent"]
+            return len(replies) == 2 and c["state"] == "ops"
+        if expected == "close_politely":
+            return c["state"] == "closed"
+        return True
+    if len(writes) != 1 or writes[0][0] != expected:
+        return False
+    body = writes[0][1]
+    if expected == "address_update":
+        rejected = any(e[2] == agent.say(c, "bad") for e in c["events"])
+        return all(body[k] == gold[k] for k in ("line1", "landmark", "pincode")) and (
+            not gold["must_reject_pincode"] or rejected
+        )
+    if expected == "reattempt":
+        date = MONDAY + datetime.timedelta(days=gold["day_offset"])
+        return body["slot"] == gold["slot"] and body["date"] == str(date)
+    if expected == "opt_out":
+        return c["state"] == "blocked" and c["events"][-1][1] == "system"
+    if expected == "prepaid":
+        return body == {"mode": "prepaid"} and c["state"] == "payment_pending"
+    return bool(body.get("reason"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("samples", type=Path)
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Replace model.json using this training set before replay",
+    )
+    args = parser.parse_args()
+    rows = [
+        json.loads(line)
+        for line in args.samples.read_text(encoding="utf8").splitlines()
+        if line.strip()
+    ]
+    if not rows:
+        parser.error("The input has no conversations")
+    if args.rebuild:
+        MODEL_FILE.write_text(
+            json.dumps(list(agent.train(rows).values())), encoding="utf8"
+        )
+    model = json.loads(MODEL_FILE.read_text(encoding="utf8"))
+    scores = defaultdict(list)
+    with patch("agent.today", return_value=MONDAY):
+        for row in rows:
+            conversation, writes = replay(row, model)
+            ok = matches(conversation, writes, row["gold"])
+            if not ok:
+                print(
+                    "Failed",
+                    row["conversation_id"],
+                    row["gold"]["action"],
+                    conversation.get("action"),
+                )
+            for key in (
+                "Overall",
+                "Language / " + row["language"],
+                "Action / " + row["gold"]["action"],
+            ):
+                scores[key].append(ok)
+    for key, values in sorted(scores.items()):
+        print(
+            f"{key:28} {sum(values):3}/{len(values):3}   {100 * sum(values) / len(values):5.1f}%"
+        )
+    return int(not all(scores["Overall"]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

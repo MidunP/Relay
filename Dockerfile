@@ -1,6 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /app
-COPY scheduling.py agent.py server.py model.json index.html chat.html ./
+COPY tms.py policies.py brands.json scheduling.py agent.py server.py model.json desk.css desk.js index.html chat.html ./
 ENV DB=/data/relay.db
-RUN mkdir /data
+RUN mkdir /data && chown 10001:10001 /data
+USER 10001:10001
 CMD ["python","-u","server.py"]

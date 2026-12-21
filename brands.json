@@ -1,0 +1,9 @@
+{
+  "Plum": {"tone": "warm"},
+  "Wakefit": {"tone": "formal"},
+  "Demo Essentials": {
+    "tone": "warm",
+    "languages": ["en", "hi", "hinglish"],
+    "actions": ["reattempt", "address_update", "rto"]
+  }
+}

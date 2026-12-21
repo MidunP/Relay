@@ -4,6 +4,7 @@ import re
 import time
 import uuid
 
+from policies import allowed, greeting, policy
 from scheduling import proposal, schedule_tokens
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -66,6 +67,14 @@ def log(c, who, text):
     c["events"].append([time.time(), who, text])
 
 
+def handoff(c):
+    c.update(state="ops", pending=None)
+    if c["lang"] not in policy(c)["languages"]:
+        c["lang"] = policy(c)["languages"][0]
+    log(c, "system", "Brand policy requires desk review")
+    log(c, "agent", say(c, "ops"))
+
+
 def start(e):
     l = e["customer"].get("preferred_language") or "en"
     a = {
@@ -87,6 +96,9 @@ def start(e):
         pending=None,
     )
     log(c, "system", c["reason"])
+    if not allowed(c, a):
+        handoff(c)
+        return c
     intro = {
         "ADDRESS_ISSUE": "wrong",
         "CUSTOMER_NOT_REACHABLE": "missed",
@@ -99,6 +111,7 @@ def start(e):
         + " · "
         + c["awb"]
         + " "
+        + greeting(c)
         + (say(c, intro) + " " if intro else "")
         + say(c, a),
     )
@@ -107,6 +120,8 @@ def start(e):
 
 def tick(c, age):
     if c["state"] == "waiting":
+        if not allowed(c, c["topic"]):
+            return handoff(c)
         if not c.get("reminded") and age >= 1800:
             c["reminded"] = True
             log(c, "agent", say(c, "rem") + " " + say(c, c["topic"]))
@@ -132,6 +147,8 @@ def turn(c, t, model, api):
         log(c, "agent", msg)
 
     def commit(a, d):
+        if not allowed(c, a):
+            return handoff(c)
         if a == "opt_out" and c.pop("retry", None):
             log(
                 c,
@@ -169,6 +186,8 @@ def turn(c, t, model, api):
         c["lang"] = l
     elif has("tomorrow|please|morning|yes|address"):
         c["lang"] = "en"
+    if c["lang"] not in policy(c)["languages"]:
+        return handoff(c)
     p = c["pending"]
     c["pending"] = None
     if re.fullmatch(
@@ -234,6 +253,8 @@ def turn(c, t, model, api):
         return reply(
             (say(c, a) + " " if a == "no_promise" else "") + say(c, c["topic"])
         )
+    if not allowed(c, a):
+        return handoff(c)
     if a != c["topic"]:
         c.pop("date", None)
         c.pop("slot", None)
