@@ -89,3 +89,37 @@ class SemanticSafety(unittest.TestCase):
         self.reply("pay online")
         self.reply("yes")
         self.api.assert_called_once_with("prepaid", {"mode": "prepaid"})
+
+
+class BatchIsolation(unittest.TestCase):
+    def test_each_waiter_gets_its_own_result(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        batches = []
+        start = threading.Barrier(16)
+
+        def encode(rows):
+            batches.append(len(rows))
+            return [value * 7 for value in rows]
+
+        queue = semantic.InferenceQueue(encode)
+
+        def submit(value):
+            start.wait(timeout=5)
+            return queue.submit(value)
+
+        with ThreadPoolExecutor(16) as pool:
+            self.assertEqual(
+                list(pool.map(submit, range(16))), [i * 7 for i in range(16)]
+            )
+        self.assertEqual(sum(batches), 16)
+        self.assertLessEqual(max(batches), 8)
+
+    def test_failed_batch_does_not_poison_next_turn(self):
+        encode = MagicMock(side_effect=[ValueError(), [], ["ok"]])
+        queue = semantic.InferenceQueue(encode)
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "Encoder unavailable"):
+                queue.submit("message")
+        self.assertEqual(queue.submit("next"), "ok")

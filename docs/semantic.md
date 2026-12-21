@@ -14,7 +14,7 @@ The PowerShell example uses an existing Hugging Face cache. Alternatively set RE
 
     python -c "from huggingface_hub import snapshot_download; snapshot_download('sentence-transformers/paraphrase-multilingual-mpnet-base-v2', revision='4328cf26390c98c5e3c738b4460a05b95f4911f5', allow_patterns=['*.json','*.model','model.safetensors'])"
 
-Leave RELAY_ENCODER_PATH unset for the lightweight service. An explicitly configured model that cannot be loaded fails at startup. A busy or unavailable encoder during a conversation falls back to the rules. One CPU inference runs at a time. The semaphore allows one second to acquire a slot. This bounds waiting for the slot, not execution of the encoder itself. The checked-in image only includes the lightweight dependencies.
+Leave RELAY_ENCODER_PATH unset for the lightweight service. An explicitly configured model that cannot be loaded fails at startup. A busy or unavailable encoder during a conversation falls back to the rules. One worker processes up to eight waiting messages together. Each caller waits up to five seconds for its own result. The queue holds up to 64 waiting turns. Expired work is skipped if it has not started. Already running inference can finish after a caller falls back. See the [load report](load.md). The checked-in image only includes the lightweight dependencies.
 
 ## How it decides
 

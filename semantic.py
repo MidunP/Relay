@@ -4,6 +4,8 @@ import math
 import os
 import re
 import threading
+from collections import deque
+from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -197,7 +199,6 @@ class SemanticRouter:
         from transformers import AutoModel, AutoTokenizer
 
         self.torch = torch
-        self.gate = threading.BoundedSemaphore(1)
         torch.set_num_threads(min(4, os.cpu_count() or 1))
         self.tokenizer = AutoTokenizer.from_pretrained(
             path, local_files_only=True, trust_remote_code=False
@@ -213,6 +214,8 @@ class SemanticRouter:
         self.vectors = torch.cat(
             [self.encode(examples[i : i + 12]) for i in range(0, len(examples), 12)]
         )
+
+        self.batcher = InferenceQueue(self._batch)
 
     def encode(self, texts):
         torch = self.torch
@@ -230,21 +233,72 @@ class SemanticRouter:
                 (hidden * mask).sum(1) / mask.sum(1).clamp(min=1), dim=1
             )
 
+    def _batch(self, texts):
+        with self.torch.inference_mode():
+            rows = (self.encode(texts) @ self.vectors.T).tolist()
+        return [self._rank(row) for row in rows]
+
+    def _rank(self, scores):
+        best = {}
+        for label, score in zip(self.labels, scores):
+            best[label] = max(best.get(label, -1), score)
+        ranked = sorted(best, key=best.get, reverse=True)
+        return Prediction(ranked[0], best[ranked[0]], best[ranked[0]] - best[ranked[1]])
+
     def predict(self, text):
-        if not eligible(text) or not self.gate.acquire(timeout=1):
+        if not eligible(text):
             return None
+        return self.batcher.submit(text)
+
+
+class InferenceQueue:
+    """One CPU encoder, FIFO batches of up to eight already waiting turns."""
+
+    def __init__(self, encode):
+        self.encode = encode
+        self.pending = deque()
+        self.guard = threading.Condition()
+        self.running = False
+
+    def submit(self, text):
+        future = Future()
+        with self.guard:
+            if len(self.pending) >= 64:
+                return None
+            if not self.running:
+                threading.Thread(target=self._drain, daemon=True).start()
+                self.running = True
+            self.pending.append((text, future))
+            self.guard.notify()
         try:
-            with self.torch.inference_mode():
-                scores = (self.vectors @ self.encode([text])[0]).tolist()
-            best = {}
-            for label, score in zip(self.labels, scores):
-                best[label] = max(best.get(label, -1), score)
-            ranked = sorted(best, key=best.get, reverse=True)
-            return Prediction(
-                ranked[0], best[ranked[0]], best[ranked[0]] - best[ranked[1]]
-            )
-        finally:
-            self.gate.release()
+            return future.result(timeout=5)
+        except TimeoutError:
+            future.cancel()
+            return None
+
+    def _drain(self):
+        while True:
+            batch = []
+            with self.guard:
+                if not self.guard.wait_for(lambda: self.pending, timeout=2):
+                    self.running = False
+                    return
+                while self.pending and len(batch) < 8:
+                    text, future = self.pending.popleft()
+                    if future.set_running_or_notify_cancel():
+                        batch.append((text, future))
+            if not batch:
+                continue
+            try:
+                results = self.encode([text for text, _ in batch])
+                if len(results) != len(batch):
+                    raise ValueError("Unexpected encoder batch size")
+            except Exception:
+                for _, future in batch:
+                    future.set_exception(RuntimeError("Encoder unavailable"))
+            else:
+                for (_, future), result in zip(batch, results):
+                    future.set_result(result)
 
 
 def load():

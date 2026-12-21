@@ -382,3 +382,28 @@ class TimingAndValidation(unittest.TestCase):
                 self.assertEqual(s.read("id=?", (c["id"],))[0], c)
             finally:
                 server.shutdown()
+
+
+class ServerLimits(unittest.TestCase):
+    def test_transient_keys_are_released(self):
+        import gc
+
+        identity = ("TEST", "transient")
+        first = s.keyed_lock(identity)
+        self.assertIs(first, s.keyed_lock(identity))
+        del first
+        gc.collect()
+        self.assertNotIn(identity, s.locks)
+
+    def test_full_listener_returns_retry_after(self):
+        from unittest.mock import MagicMock
+
+        with s.ThreadingHTTPServer(("127.0.0.1", 0), s.Handler) as listener:
+            listener.capacity = threading.BoundedSemaphore(1)
+            request = MagicMock()
+            with listener.capacity:
+                listener.process_request(request, ("127.0.0.1", 0))
+            response = request.sendall.call_args.args[0]
+            self.assertIn(b"503 Service Unavailable", response)
+            self.assertIn(b"Retry-After: 2", response)
+            request.close.assert_called_once()

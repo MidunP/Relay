@@ -34,6 +34,7 @@ Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PAS
     python challenge.py
     python audit.py
     python benchmark.py
+    python load_check.py --clients 32 --chats 96
     python evaluate.py /path/to/sample_conversations.jsonl
 
 Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. On 21 Dec, 70 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
@@ -78,6 +79,7 @@ Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The ship
 ## Engineering notes
 
 - [Cold conversation tests](docs/fresh-evaluation.md) and [earlier routing comparison](docs/generalization.md)
+- [Traffic, latency, memory and live sandbox results](docs/load.md)
 - [Recovery and concurrency tests](docs/reliability.md)
 - [Optional multilingual encoder and runtime](docs/semantic.md)
 

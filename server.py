@@ -12,7 +12,8 @@ import threading
 import time
 import urllib.parse as url
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import weakref
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as BaseHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -30,6 +31,9 @@ password = os.getenv("OPS_PASSWORD", "")
 enabled = os.getenv("ENABLE_EVAL") == "1"
 db = sqlite3.connect(os.getenv("DB", "relay.db"), check_same_thread=False)
 atexit.register(db.close)
+# Keep committed retry records durable while avoiding a journal file per turn.
+db.execute("PRAGMA journal_mode=WAL")
+db.execute("PRAGMA synchronous=FULL")
 db.execute(
     "create table if not exists chats(id primary key, scope, awb, data, unique(scope,awb))"
 )
@@ -39,7 +43,19 @@ db.execute("""CREATE TABLE IF NOT EXISTS previous_attempts(
 db.execute("CREATE INDEX IF NOT EXISTS previous_by_awb ON previous_attempts(scope,awb)")
 queue_store.setup(db)
 lock = threading.RLock()
-locks = collections.defaultdict(threading.RLock)
+locks = weakref.WeakValueDictionary()
+
+
+def keyed_lock(identity):
+    # Holders and waiters keep strong references until the last caller leaves.
+    with lock:
+        guard = locks.get(identity)
+        if guard is None:
+            guard = threading.RLock()
+            locks[identity] = guard
+        return guard
+
+
 secrets = {}
 
 
@@ -64,7 +80,7 @@ def conversation_lock(cid):
         ).fetchone()
         if not row:
             raise IndexError()
-        return locks[row[0] or cid]
+        return keyed_lock(row[0] or cid)
 
 
 def store_record(c):
@@ -127,12 +143,12 @@ def create(e, k, *, evaluation=False):
     awb = e["awb"]
     meta = attempts.identity(e)
     # Never wait for an in-flight customer action while holding the database lock.
-    with locks[(sc, awb)]:
+    with keyed_lock((sc, awb)):
         existing = read("scope=? and awb=?", (sc, awb))
         guard = (
             conversation_lock(existing[0]["id"])
             if existing
-            else locks[contact_id(e, k) or (sc, awb)]
+            else keyed_lock(contact_id(e, k) or (sc, awb))
         )
         with guard, lock:
             secrets[sc] = k
@@ -526,6 +542,38 @@ def seed_demo():
                     + duration * max(0, idx - 1) / max(1, len(c["events"]) - 2)
                 )
             save(c)
+
+
+class ThreadingHTTPServer(BaseHTTPServer):
+    """Queue short bursts without creating unbounded request threads."""
+
+    request_queue_size = 128
+
+    def __init__(self, *args, **kwargs):
+        self.capacity = threading.BoundedSemaphore(64)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.capacity.acquire(timeout=0.25):
+            try:
+                request.settimeout(1)
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                )
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.capacity.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.capacity.release()
 
 
 class Handler(BaseHTTPRequestHandler):
