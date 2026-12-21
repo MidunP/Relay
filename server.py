@@ -801,16 +801,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send({}, 502)
 
 
-if __name__ == "__main__":
-    secrets[scope(key)] = key
-    # Older databases used the conversation id as the chat link. Rotate it once.
-    for record in read("scope=?", (scope(key),)):
-        if not record.get("chat_token"):
+def prepare_tenant(tenant):
+    """Rotate legacy links without loading every transcript during a restart."""
+    cursor = 0
+    while True:
+        rows = db.execute(
+            "SELECT rowid,data FROM chats WHERE rowid>? AND scope=? "
+            "AND coalesce(json_extract(data,'$.chat_token'),'')='' "
+            "ORDER BY rowid LIMIT 64",
+            (cursor, tenant),
+        ).fetchall()
+        if not rows:
+            break
+        for cursor, data in rows:
+            record = json.loads(data)
             record["chat_token"] = uuid.uuid4().hex
             save(record)
+    return (
+        db.execute("SELECT 1 FROM chats WHERE scope=? LIMIT 1", (tenant,)).fetchone()
+        is not None
+    )
+
+
+if __name__ == "__main__":
+    secrets[scope(key)] = key
+    populated = prepare_tenant(scope(key))
     if key:
         threading.Thread(target=poll, daemon=True).start()
-    elif not read("scope=?", (scope(key),)):
+    elif not populated:
         seed_demo()
     threading.Thread(target=recovery_worker, daemon=True).start()
     threading.Thread(target=timer, daemon=True).start()

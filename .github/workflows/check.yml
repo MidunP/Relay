@@ -22,4 +22,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t relay-test .
-      - run: docker run --rm relay-test python -c "import server; assert server.demo_case('missed')['state'] == 'waiting'"
+      - run: python3 container_check.py relay-test --seconds 10

@@ -83,4 +83,4 @@ Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The ship
 - [Recovery and concurrency tests](docs/reliability.md)
 - [Optional multilingual encoder and runtime](docs/semantic.md)
 
-The container needs a volume writable by UID 10001 at /data. Docker Desktop was unavailable for local verification.
+The container needs a volume writable by UID 10001 at /data. See [local container checks and resource limits](docs/containers.md) for both image targets.

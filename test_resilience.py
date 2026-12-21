@@ -407,3 +407,20 @@ class ServerLimits(unittest.TestCase):
             self.assertIn(b"503 Service Unavailable", response)
             self.assertIn(b"Retry-After: 2", response)
             request.close.assert_called_once()
+
+
+class TenantStartup(unittest.TestCase):
+    def test_legacy_token_batches_and_empty_tenant(self):
+        tenant = s.scope("migration-test")
+        self.assertFalse(s.prepare_tenant(tenant))
+        rows = [s.create(event(f"MIGRATE{i}"), "migration-test") for i in range(68)]
+        for c in rows[:-1]:
+            c.pop("chat_token")
+            s.save(c)
+        self.assertTrue(s.prepare_tenant(tenant))
+        tokens = {c["chat_token"] for c in s.read("scope=?", (tenant,))}
+        self.assertEqual(len(tokens), len(rows))
+        self.assertIn(rows[-1]["chat_token"], tokens)
+        with patch("server.save") as save:
+            self.assertTrue(s.prepare_tenant(tenant))
+            save.assert_not_called()
