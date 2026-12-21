@@ -7,8 +7,8 @@
 :root {
   color-scheme: light dark;
   --ink: #152b48;
-  --selected: #efedff;
-  --accent: #5646ce;
+  --selected: #edf2f9;
+  --accent: #365580;
   --positive: #dbf7ed;
   --warning: #fff2d8;
   --danger: #ffebef;
@@ -17,20 +17,21 @@
   --paper: #fff;
   --soft: #f1f4f9;
   --stroke: #e2e7ef;
-  --primary: #5946d4;
+  --primary: #304c73;
   --reverse: #fff;
   --red: #b42344;
-  --chart: #635bff;
+  --chart: #5476ad;
   --blue: #007857;
   --amber: #89520b;
-  --focus: #5646ce;
+  --focus: #365580;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --ink: #f0f4fc;
-    --selected: #302e58;
-    --accent: #b3acff;
+    --selected: #253852;
+    --accent: #a7c6ee;
+    --chart: #86ade4;
     --positive: #153d37;
     --warning: #47361f;
     --danger: #492437;
@@ -39,12 +40,12 @@
     --paper: #171f31;
     --soft: #222e44;
     --stroke: #303e54;
-    --primary: #6656e6;
+    --primary: #3d5e8c;
     --reverse: #ffffff;
     --red: #ff96ae;
     --blue: #76e1c7;
     --amber: #ffce87;
-    --focus: #afa9ff;
+    --focus: #a7c6ee;
   }
 }
 body {
@@ -622,7 +623,7 @@ time {
 }
 .calendar small {
   display: block;
-  background: #5844cc;
+  background: #42618a;
   color: white;
   font-size: 11px;
   text-transform: uppercase;

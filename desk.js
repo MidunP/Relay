@@ -322,7 +322,7 @@ function metrics(m, a) {
     }
     $("breakdown").prepend(
       node("h3", "Contacted and resolved"),
-      node("small", "Each bar shows contacts. The purple section shows how many were resolved."),
+      node("small", "Each bar shows contacts. The blue section shows how many were resolved."),
       trend,
     );
     const details = node("details"),
