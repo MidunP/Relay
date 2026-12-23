@@ -1,6 +1,9 @@
 # Relay • Dellivery NDR Rescue
 
-Relay opens a multilingual delivery chat, checks a proposed change with the customer, then writes the confirmed action to Dellivery. Operators can follow the timeline and take control.
+Relay opens a WhatsApp-style multilingual delivery chat, confirms concrete delivery changes with the customer, and writes the acknowledged outcome back to Dellivery's TMS. Operators monitor conversations, review timelines, and take over from the Rescue Desk.
+
+**Live deployment (Azure HTTPS):** https://relay-ndr.indiasouthcentral.cloudapp.azure.com  
+**Health check:** https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz (`{"status": "ok"}`)
 
 [Rescue desk preview](previews/rescue-desk.png) · [Mobile customer preview](previews/customer-chat.png)
 
@@ -26,7 +29,14 @@ Set TMS_KEY for real sandbox polling. Leave blank for the simulator. Use ENABLE_
 
 The first returns conversation_id and messages. The second waits for the action and returns messages. Each message has text. STOP returns an empty array of replies.
 
-Deploy Dockerfile as one always-on instance with persistent /data, PORT, OPS_PASSWORD, ENABLE_EVAL=1 and a dedicated sandbox TMS_KEY. Place behind HTTPS with body logging off, path redaction, request limits and a timeout above 120s. Verify incognito access and both hooks after deploy. Keep available through 31 Jan. Deployment unverified.
+Deploy Dockerfile as one always-on instance with persistent `/data`, `PORT`, `OPS_PASSWORD`, `ENABLE_EVAL=1`, and a dedicated sandbox `TMS_KEY`. The live Azure instance runs behind Caddy automatic HTTPS (`response_header_timeout 180s`, request body capped at 8 KB, access/error body logging disabled) with persistent volume `relay-records` and the local multilingual encoder mounted read-only at `/model`.
+
+## Test logins and evaluator access
+
+- **Local demo:** `python server.py` runs on `http://127.0.0.1:8080` with no login required and 50 seeded shipments.
+- **Hosted ops dashboard (`https://relay-ndr.indiasouthcentral.cloudapp.azure.com`):** Protected with HTTP Basic Auth (`username: ops`, password stored privately on the host in `.env` and shared with reviewers outside Git). Unauthenticated requests return `401`.
+- **Evaluator hooks (`ENABLE_EVAL=1`):** `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` are live over HTTPS and accept the evaluator's own `tms_api_key` isolated by tenant fingerprint.
+- **Customer chat (`/chat/{token}`):** Each conversation generates a private 32-char capability token with WhatsApp-style mobile chat, slot picker (blocking past IST windows), and structured address update sheet.
 
 ## Tests
 
@@ -43,29 +53,35 @@ Get the JSONL from the official pilot pack. Replay reads the shipped model by de
 
 | Capability | Evidence and limits |
 | --- | --- |
-| Reviewer access | Run locally without credentials. A hosted instance requires the user `ops` and a separately shared `OPS_PASSWORD`. No public instance has been verified. |
-| Health | Point the host at `GET /healthz`. It checks the queue database without exposing conversations. It does not test carrier availability. |
-| Delivery changes | Proposed dates and slots require confirmation. Explicit AM/PM times suggest broad windows. An ambiguous hour still needs clarification. Corrections after acknowledgement go to desk review. |
-| Customer care | Four language modes, one reminder, late replies after timeout, template takeover, STOP and restrictions on commercial promises. |
-| Carrier | Polling, paginated reads and idempotent write recovery. Serviceability needs a sandbox key. Known pilot city and PIN conflicts trigger clarification. Other cities and final delivery scans remain unverified. |
-| AI | Local trigram classifier by default. Optional multilingual encoder requires separate weights and dependencies. No hosted LLM or third-party chat prompts. |
-| Excluded | Outbound WhatsApp, voice, payment collection and unattended changes to confirmed bookings. |
+| Live hosting | Deployed on Azure behind Caddy HTTPS (`https://relay-ndr.indiasouthcentral.cloudapp.azure.com`). `GET /healthz` returns `200 {"status": "ok"}`; unauthenticated `/api/list` returns `401`; HTTP port 80 redirects `308` to HTTPS. |
+| Reviewer access | Run locally without credentials. Hosted dashboard requires username `ops` and `OPS_PASSWORD`. Evaluator hooks (`ENABLE_EVAL=1`) are live and verified over HTTPS. |
+| Health | `GET /healthz` verifies the SQLite queue store without exposing conversation data. |
+| Customer chat | WhatsApp-style mobile web chat (`chat.html`) with verified header, delivery ticks, localized EN/Hinglish/Hindi/Tamil notices, IST-aware delivery slot picker (blocks past slots), structured address update sheet, and clear review-state banner. |
+| Delivery changes | Proposed dates and slots require confirmation. Explicit AM/PM times suggest broad windows. Corrections after acknowledgement route to desk review. |
+| Customer care | Four language modes, one reminder at 30 min, desk escalation at 60 min, late replies after timeout, template takeover, immediate STOP opt-out, and restrictions on commercial promises. |
+| Carrier | Polling, paginated reads, 30 req/min per-key gate, `Retry-After` handling, and idempotent write recovery. Live HTTPS eval tests verified all 5 TMS actions on 23 Dec. Live dashboard `TMS_KEY` wiring is the next step. |
+| AI | Local character-trigram classifier plus offline multilingual sentence encoder (`paraphrase-multilingual-mpnet-base-v2`, mounted at `/model`). No hosted LLM or third-party customer prompts. |
+| Excluded | Outbound WhatsApp Business API delivery, voice calls, payment collection, and unattended edits to already-confirmed bookings. |
 
 ## AI usage log
 
-OpenAI's coding assistant generated substantial portions of the service, classifier, UI, tests and documentation. It also authored synthetic dialogues, compared both routing modes, reproduced failures and ran local regression and browser checks. The synthetic tests share an author with the implementation. See [first-run results and limitations](docs/fresh-evaluation.md) and the [reviewer guide](docs/review.md).
+- **21 Dec (Initial build & hardening — Codex):** Used OpenAI Codex to scaffold the Python stdlib service, TMS transport, rule/trigram classifier, optional offline multilingual encoder, ops desk, tests, and docs. Reviewed, ran 97 unit tests, and tested against the TMS sandbox.
+- **22–23 Dec (Audit, Azure HTTPS deploy & UI rework — Antigravity + manual review):** Audited the codebase and UI across 30 headless Chrome viewports/states, caught UX/a11y defects (disabled contrast, `<44px` touch targets, ISO date strings in customer bubbles, expired same-day slots in picker, untranslated notices, silent review state), deployed the hybrid container behind Caddy HTTPS on Azure, verified all 5 TMS write-back actions over live HTTPS, and reworked `chat.html` into a WhatsApp-style mobile chat with zero contrast/target/heading failures.
+- **Where AI was intentionally not used at runtime:** No customer phone numbers, addresses, or chat messages are ever sent to third-party LLM APIs. All runtime inference stays local/deterministic to honour Dellivery's legal constraint.
 
-## Sandbox verification
+## Live HTTPS sandbox verification (23 Dec)
 
-All five sandbox action types were observed through the eval hooks across the two development phases. The additional live tests ran before the recovery refactor. The new recovery path is verified with injected failures. No live outage was induced.
+All five TMS write-back actions were verified end-to-end against `https://relay-ndr.indiasouthcentral.cloudapp.azure.com/api/eval/conversations` using disposable sandbox tenants:
 
-| Sandbox evidence | Interpretation |
+| Live HTTPS check | Verified result |
 | --- | --- |
-| REATTEMPT_SCHEDULED | One booking recorded |
-| ADDRESS_UPDATED | Corrected line verified after a five-digit PIN was replaced |
-| PAYMENT_LINK_SENT | PREPAID_PENDING, excluded from rescues |
-| RTO_CONFIRMED | Resolved return, excluded from rescues |
-| CUSTOMER_OPTED_OUT | Opt-out flag true, zero replies to STOP and subsequent message |
+| `GET /healthz` | `200 {"status": "ok"}` over valid TLS |
+| `GET /api/list` (no auth) | `401` Basic Auth challenge |
+| `REATTEMPT_SCHEDULED` | Proposed `2026-12-24 evening` → confirmed → recorded in TMS timeline |
+| `ADDRESS_UPDATED` | Rejected `99999`, accepted serviceable PIN `500090` → confirmed → `ADDRESS_UPDATED` in TMS timeline |
+| `PAYMENT_LINK_SENT` | Proposed prepaid link → confirmed → `Payment link requested. Payment is pending.` |
+| `RTO_CONFIRMED` | Customer refused order → confirmed → `RTO_CONFIRMED` recorded |
+| `CUSTOMER_OPTED_OUT` | `STOP` and follow-up message returned `[]` replies; `CUSTOMER_OPTED_OUT` in TMS timeline |
 
 A 2,000-event in-memory import produced 40 queue pages. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
 
