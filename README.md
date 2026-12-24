@@ -5,7 +5,7 @@ Relay helps Dellivery rescue failed cash-on-delivery shipments before they turn 
 - **Live Deployment (HTTPS):** https://relay-ndr.indiasouthcentral.cloudapp.azure.com
 - **Health Check:** https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz (`{"status": "ok"}`)
 
-[Ops Rescue Desk (Light)](previews/rescue-desk.png) · [Ops Rescue Desk (Dark)](previews/rescue-desk-dark.png) · [WhatsApp-Style Customer Chat](previews/customer-chat.png)
+[Ops Rescue Desk](previews/rescue-desk.png) · [Analytics](previews/analytics.png) · [Customer Chat](previews/customer-chat.png)
 
 ---
 

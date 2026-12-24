@@ -52,15 +52,15 @@ let page = 1,
   busy = false,
   timer,
   totals = {},
-  lastAnalytics = null,
   selectedMetric = 2,
   signature = "",
   lastQueue = "",
-  lastStats = "";
+  lastStats = "",
+  inspectorPinned = true;
 
 for (const [key, label] of Object.entries(states)) $("filter").add(new Option(label, key));
 
-// Customer text and TMS fields always enter the page as text nodes.
+// Customer text and TMS fields always enter the DOM as text nodes.
 function node(tag, text = "", style = "") {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -69,28 +69,20 @@ function node(tag, text = "", style = "") {
 }
 
 const paths = {
-  inbox: "M3 13 6 4h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l2 3h4l2-3h5",
-  stats: "M4 20v-7m7 7V4m7 16V9",
-  help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3v.1",
-  refresh: "M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8m-1 6a9 9 0 0 0 17 2",
-  plus: "M12 4v16M4 12h16",
-  filter: "M2 6h20M6 12h12M10 18h4",
-  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+  help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2.9-1.2 1.8m0 3v.2",
+  refresh: "M21 4v6h-6M3 20v-6h6M20.5 10A9 9 0 0 0 4.5 7.5M3.5 14a9 9 0 0 0 16 2.5",
+  plus: "M12 5v14M5 12h14",
+  filter: "M4 6h16M7 12h10M10 18h4",
+  search: "M16.5 10.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0zm-1.2 4.8L20 20",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
-  info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.2",
-  external: "M5 19 19 5M6 5h13v13",
-  user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0",
-  send: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z",
-  x: "M6 6l12 12M6 18 18 6",
-  package: "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10",
-  chat: "M21 11c0 4-4 7-9 7h-1l-5 3 .7-4.4A7 7 0 0 1 3 11c0-4 4-7 9-7s9 3 9 7Z",
-  check: "M21 11v1a9 9 0 1 1-6-8M9 11l3 3 9-10",
-  trend: "M3 18l7-7 4 4 7-10M14 5h7v7",
-  time: "M12 7v5l4 3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
-  globe: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20",
-  copy: "M8 8h12v13H8zM4 16V3h12",
-  pin: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10zm0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  external: "M7 17L17 7M9 7h8v8",
+  sidebar: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm11 0v14",
+  up: "M12 19V5m-6 6 6-6 6 6",
+  x: "M6 6l12 12M6 18L18 6",
+  package: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
+  copy: "M9 9h10v11H9zM5 15V5h10",
+  check: "M5 13l4 4L19 7",
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -98,13 +90,13 @@ function icon(name) {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("viewBox", "0 0 24 24");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", paths[name] || paths.info);
+  path.setAttribute("d", paths[name] || paths.help);
   svg.append(path);
   return svg;
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
 
-/* View Switching: Real Rescue Desk vs Full-Page Analytics Tab */
+/* View Switching: Desk vs Analytics */
 function switchView(view) {
   const isAnalytics = view === "analytics";
   $("deskView").hidden = isAnalytics;
@@ -113,12 +105,11 @@ function switchView(view) {
   $("analyticsTab").classList.toggle("selected", isAnalytics);
   $("deskTab").setAttribute("aria-selected", String(!isAnalytics));
   $("analyticsTab").setAttribute("aria-selected", String(isAnalytics));
-  if (isAnalytics) {
-    document.body.classList.remove("open", "detailsOpen");
-  }
+  document.body.classList.toggle("analyticsOpen", isAnalytics);
+  if (isAnalytics) document.body.classList.remove("open", "detailsOpen");
 }
 $("deskTab").onclick = () => switchView("desk");
-$("analyticsTab").onclick = $("openAnalytics").onclick = () => switchView("analytics");
+$("analyticsTab").onclick = () => switchView("analytics");
 $("backToDesk").onclick = () => switchView("desk");
 
 /* Cost Calculator */
@@ -127,7 +118,7 @@ function updateCost() {
   const v = $("spend").value;
   if (v !== "" && Number(v) >= 0 && totals.rescued) {
     const per = Number(v) / totals.rescued;
-    badge.textContent = "₹" + per.toFixed(2) + " / rescue" + (per > 10 ? " · Over ₹10 target" : "");
+    badge.textContent = "₹" + per.toFixed(2) + " / rescue" + (per > 10 ? " · Over ₹10" : "");
     badge.classList.toggle("over", per > 10);
   } else {
     badge.textContent = "—";
@@ -144,10 +135,10 @@ const tickLabel = (ts) =>
   });
 
 const METRIC_META = [
-  { label: "Contacted", suffix: "", title: "Customers contacted per bucket" },
-  { label: "Resolved", suffix: "", title: "Confirmed outcomes per bucket" },
+  { label: "Contacted", suffix: "", title: "Customers contacted" },
+  { label: "Resolved", suffix: "", title: "Confirmed outcomes" },
   { label: "Rescue rate", suffix: "%", title: "Provisional rescue rate" },
-  { label: "Median time", suffix: " min", title: "Median resolution time" },
+  { label: "Median", suffix: " min", title: "Median resolution time" },
 ];
 
 function renderBarChart(a) {
@@ -171,7 +162,7 @@ function renderBarChart(a) {
   const meta = METRIC_META[selectedMetric];
   $("chartTitle").textContent = meta.title;
   if (!a || !a.series || !a.series.length) {
-    $("chartReading").textContent = "Trends appear when shipments span at least one minute.";
+    $("chartReading").textContent = "Intervals appear once shipments span at least one minute.";
     return;
   }
 
@@ -201,7 +192,7 @@ function renderBarChart(a) {
       col.classList.add("current");
       $("chartReading").textContent = col.dataset.reading;
     } else {
-      $("chartReading").textContent = "Hover or focus a bucket to inspect exact counts · IST";
+      $("chartReading").textContent = "Hover or focus any interval · IST";
     }
   }
 
@@ -253,38 +244,19 @@ function metrics(m, a) {
   const key = JSON.stringify([m, a]);
   if (lastStats === key) return;
   totals = m;
-  lastAnalytics = a;
   updateCost();
 
   const rateText = m.contacts ? +((100 * m.rescued) / m.contacts).toFixed(1) + "%" : "—";
   const medianText = m.median == null ? "—" : m.median + " min";
-  const reviewCount = (a.states.ops || 0) + (a.states.review || 0);
-
-  // Compact inline KPI ribbon in Rescue Desk
-  const strip = $("stripMetrics");
-  strip.replaceChildren();
-  for (const [label, val, cls] of [
-    ["Contacted", String(m.contacts), ""],
-    ["Resolved", String(m.resolved), ""],
-    ["Provisional rescue", rateText + " (" + m.rescued + ")", "accent"],
-    ["Median", medianText, ""],
-    ["Needs review", String(reviewCount), reviewCount ? "alert" : ""],
-  ]) {
-    const item = node("span", "", "stripMetric" + (cls ? " " + cls : ""));
-    item.append(node("span", label), node("strong", val));
-    strip.append(item);
-  }
-
-  // Full-Page Analytics KPIs
   const cards = [
     ["Contacted", String(m.contacts), "Opening messages sent"],
     ["Resolved", String(m.resolved), "Confirmed TMS outcomes"],
-    ["Provisional rescue rate", rateText, m.rescued + " bookings + address fixes"],
-    ["Median resolution", medianText, "Opening to TMS acknowledgement"],
+    ["Provisional rescue", rateText, m.rescued + " bookings & address fixes"],
+    ["Median resolution", medianText, "Opening to TMS ack"],
   ];
   $("metrics").replaceChildren(
     ...cards.map(([label, val, hint]) => {
-      const card = node("div", "", "metricCard");
+      const card = node("div", "", "statCard");
       card.append(node("span", label), node("strong", val), node("small", hint));
       return card;
     }),
@@ -303,7 +275,7 @@ function metrics(m, a) {
   if (a.series.length) {
     const table = node("table");
     const head = table.createTHead().insertRow();
-    for (const h of ["Bucket start (IST)", "Contacted", "Resolved", "Rescue rate", "Median"]) {
+    for (const h of ["Interval (IST)", "Contacted", "Resolved", "Rescue rate", "Median"]) {
       head.append(node("th", h));
     }
     const tbody = table.createTBody();
@@ -323,13 +295,9 @@ function metrics(m, a) {
   lastStats = key;
 }
 
-function tag(c) {
-  return node("em", states[c.state] || c.state, "tag " + c.state);
-}
-
 function openConversation() {
   document.body.classList.add("open");
-  if (matchMedia("(max-width:720px)").matches) {
+  if (matchMedia("(max-width:760px)").matches) {
     $("back").focus({ preventScroll: true });
     $("feed").scrollTop = $("feed").scrollHeight;
   }
@@ -339,15 +307,15 @@ function queue(data, chosen) {
   page = data.page;
   const reviewCount = data.analytics.states.ops || 0;
   const reviewing = $("filter").value === "ops";
-  $("reviewQueue").replaceChildren("Needs review", node("span", String(reviewCount)));
+  $("count").textContent = String(data.total);
+  $("reviewQueue").replaceChildren("Needs review ", node("span", String(reviewCount)));
   $("all").setAttribute("aria-pressed", String(!$("filter").value));
   $("reviewQueue").setAttribute("aria-pressed", String(reviewing));
-  $("mode").querySelector("span").textContent = data.simulation ? "Demo workspace" : "TMS sandbox";
+  $("mode").querySelector("span").textContent = data.simulation ? "Demo" : "Live TMS";
   $("environment").textContent =
-    (data.simulation ? "Synthetic shipments and simulated writes. " : "Connected to live TMS sandbox. ") +
-    (data.semantic_enabled ? "Local multilingual AI model enabled." : "Local rules engine enabled.");
+    (data.simulation ? "Running on synthetic demo shipments. " : "Connected to live Dellivery TMS sandbox. ") +
+    (data.semantic_enabled ? "Local multilingual AI active." : "Local rules engine active.");
   $("new").hidden = !data.simulation;
-  $("count").textContent = String(data.total);
   $("pages").textContent = "Page " + page + " of " + data.pages;
   $("prev").disabled = page <= 1;
   $("next").disabled = page >= data.pages;
@@ -361,13 +329,19 @@ function queue(data, chosen) {
     item.setAttribute("role", "listitem");
     item.dataset.shipment = c.id;
     item.setAttribute("aria-pressed", String(chosen === c.id));
+
     const top = node("div", "", "itemTop");
-    top.append(node("b", c.brand), tag(c));
-    const meta = node("div", "", "itemMeta");
-    const left = node("span", (reasons[c.reason] || c.reason) + " · " + (languages[c.lang] || c.lang));
-    const right = node("span", c.awb + (c.updated ? " · " + ago(c.updated) : ""), "awbMono");
-    meta.append(left, right);
-    item.append(top, meta);
+    const brandWrap = node("span", "", "itemBrand");
+    brandWrap.append(node("i", "", "dot " + c.state), node("b", c.brand));
+    top.append(brandWrap, node("span", ago(c.updated), "itemAge"));
+
+    const sub = node("div", "", "itemSub");
+    sub.append(
+      node("span", (reasons[c.reason] || c.reason) + " · " + c.awb),
+      node("span", states[c.state] || c.state, "itemStatusText " + c.state),
+    );
+
+    item.append(top, sub);
     item.onclick = async () => {
       if (await load(c.id)) openConversation();
     };
@@ -387,9 +361,8 @@ function queue(data, chosen) {
 }
 
 function evidence(c) {
-  $("carrier").textContent = c.brand + (c.city ? " · " + c.city : "");
   const openedTs = c.events[0]?.[0];
-  $("slaBadge").textContent = openedTs ? "Opened " + ago(openedTs) + " ago" : "";
+  $("slaBadge").textContent = openedTs ? ago(openedTs) + " ago" : "";
 
   const copy = $("waybill");
   copy.replaceChildren(c.awb, icon("copy"));
@@ -415,34 +388,31 @@ function evidence(c) {
         : ["No write yet", ""];
 
   const facts = node("dl");
-  for (const [label, value, ic, cls] of [
-    ["Issue", reasons[c.reason] || c.reason, "info", ""],
-    ["Language", languages[c.lang] || c.lang, "globe", ""],
-    ["City", c.city || null, "pin", ""],
-    ["Write status", writeStatus[0], "refresh", writeStatus[1]],
-    ["Attempt", c.incident?.attempt ? "#" + c.incident.attempt : null, "trend", ""],
+  for (const [label, value, cls] of [
+    ["Brand", c.brand, ""],
+    ["City", c.city || null, ""],
+    ["Issue", reasons[c.reason] || c.reason, ""],
+    ["Language", languages[c.lang] || c.lang, ""],
+    ["TMS Write", writeStatus[0], writeStatus[1]],
+    ["Attempt", c.incident?.attempt ? "#" + c.incident.attempt : null, ""],
   ]) {
     if (!value) continue;
-    const row = node("div", "", "fact");
-    const dt = node("dt", label);
-    dt.prepend(icon(ic));
-    row.append(dt, node("dd", String(value), cls));
+    const row = node("div", "", "factRow");
+    row.append(node("dt", label), node("dd", String(value), cls));
     facts.append(row);
   }
+  $("facts").replaceChildren(facts);
 
-  const policy = node("details");
-  policy.open = !!$("facts").querySelector("details[open]");
-  policy.append(
-    node("summary", "Brand policy"),
-    node("p", c.policy.tone + " greeting · " + c.policy.languages.map((l) => languages[l]).join(", ")),
-    node("p", c.policy.actions.map((a) => actions[a]).join(" · ") || "Desk review only"),
+  const policyCard = $("policyCard");
+  policyCard.replaceChildren(
+    node("h3", "Brand policy", "groupTitle"),
+    node("p", c.policy.tone + " tone · " + c.policy.languages.map((l) => languages[l]).join(", "), "policyLine"),
+    node("p", c.policy.actions.map((a) => actions[a]).join(" · ") || "Desk review only", "policyLine"),
   );
-
-  $("facts").replaceChildren(facts, policy);
   if (c.inference) {
-    const label = c.inference.accepted ? c.inference.label.replaceAll("_", " ") : "No clear match";
-    $("facts").append(
-      node("small", "Local AI router · " + label + " · sim " + c.inference.score.toFixed(2), "aiNote"),
+    const label = c.inference.accepted ? c.inference.label.replaceAll("_", " ") : "No match";
+    policyCard.append(
+      node("p", "Local AI · " + label + " (" + c.inference.score.toFixed(2) + ")", "aiNote"),
     );
   }
 
@@ -492,7 +462,8 @@ function evidence(c) {
 
 function conversation(c) {
   const article = document.querySelector("article");
-  article.hidden = document.querySelector(".evidence").hidden = !c;
+  const inspector = document.querySelector(".inspector");
+  article.hidden = inspector.hidden = !c;
   if (current?.revision !== c?.revision || current?.id !== c?.id) $("msg").value = "";
   const feed = $("feed");
   const position = feed.scrollTop;
@@ -507,8 +478,14 @@ function conversation(c) {
   if (next === signature) return;
   signature = next;
 
-  $("title").replaceChildren(c.brand, tag(c));
+  $("title").textContent = c.brand;
+  $("headerStatus").replaceChildren(
+    node("i", "", "dot " + c.state),
+    node("span", states[c.state] || c.state),
+  );
   $("reason").textContent =
+    c.awb +
+    " · " +
     (reasons[c.reason] || c.reason) +
     " · " +
     (languages[c.lang] || c.lang) +
@@ -520,7 +497,7 @@ function conversation(c) {
 
   evidence(c);
 
-  const messages = [];
+  const inner = node("div", "", "feedInner");
   let day = "";
   for (const [ts, w, t] of c.events) {
     if (w === "system") continue;
@@ -534,18 +511,15 @@ function conversation(c) {
     });
     if (label !== day) {
       day = label;
-      messages.push(node("div", day, "day"));
+      inner.append(node("div", day, "day"));
     }
     const el = node("div", "", "message " + w);
-    const card = node("div", "", "msgCard");
-    const author = node(
-      "div",
-      { agent: "Relay AI", desk: "Operator", customer: "Customer" }[w],
-      "author",
-    );
-    author.append(
+    const meta = node("div", "", "msgMeta");
+    meta.append(
+      node("strong", { agent: "Relay AI", desk: "Operator", customer: "Customer" }[w]),
       node("time", date.toLocaleTimeString("en-GB", { ...tz, hour: "2-digit", minute: "2-digit" })),
     );
+
     const prefix = c.brand + " · " + c.awb + " ";
     let text = w === "agent" && t.startsWith(prefix) ? t.slice(prefix.length) : t;
     if (w === "agent")
@@ -580,28 +554,25 @@ function conversation(c) {
       summary.append(badge, desc);
       bubble.replaceChildren(summary, rest.join("\n"));
     }
-    card.append(author, bubble);
-    el.append(card);
-    messages.push(el);
+    el.append(meta, bubble);
+    inner.append(el);
   }
-  $("feed").replaceChildren(...messages);
+  $("feed").replaceChildren(inner);
 
   const human = c.state === "human";
   const simulate = !c.live && ["waiting", "active"].includes(c.state);
   const bottom = $("bottomBar");
-  bottom.className = "bottom" + (human ? " humanMode" : simulate ? " simMode" : "");
-  $("role").replaceChildren(
-    icon(human ? "user" : "chat"),
-    human
-      ? "OPERATOR ACTIVE · Approved desk replies"
-      : simulate
-        ? "DEMO SIMULATOR · Reply as customer (testing only)"
-        : c.live && ["waiting", "active", "ops"].includes(c.state)
-          ? (states[c.state] || c.state) + " · Open Customer chat or click Take over"
-          : states[c.state] || c.state,
-  );
+  bottom.className = "composerDock" + (human ? " humanMode" : simulate ? " simMode" : "");
+  $("role").textContent = human
+    ? "Operator takeover active · choose an approved reply"
+    : simulate
+      ? "Simulator · reply as customer to test"
+      : c.live && ["waiting", "active", "ops"].includes(c.state)
+        ? (states[c.state] || c.state) + " · open Customer chat or click Take over"
+        : states[c.state] || c.state;
   $("compose").hidden = !simulate;
   $("tools").replaceChildren();
+
   let options = [];
   if (human) {
     options = [["review", "Send review update"]];
@@ -664,15 +635,18 @@ async function load(want = current?.id) {
     metrics(data.metrics, data.analytics);
     queue(data, target?.id);
     conversation(detail);
-    $("sync").textContent = "Synced " + new Date().toLocaleTimeString("en-GB");
+    $("sync").textContent = new Date().toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
     $("mode").classList.remove("offline");
-    $("layout").inert = false;
+    $("deskSplit").inert = false;
     return detail?.id === want;
   } catch {
     if (n === sequence) {
-      $("sync").textContent = "Disconnected · retrying";
+      $("sync").textContent = "Offline";
       $("mode").classList.add("offline");
-      $("layout").inert = true;
+      $("deskSplit").inert = true;
     }
   }
 }
@@ -683,8 +657,8 @@ async function act(op, text) {
   const id = current.id;
   ++sequence;
   clearTimeout(timer);
-  $("layout").inert = true;
-  $("role").textContent = "Updating shipment…";
+  $("deskSplit").inert = true;
+  $("role").textContent = "Updating…";
   signature = "";
   $("notice").textContent = "";
   try {
@@ -774,28 +748,37 @@ $("all").onclick =
       flip(1);
     };
 
-function setInspector(open) {
-  const wasOpen = document.body.classList.contains("detailsOpen");
-  document.body.classList.toggle("detailsOpen", open);
-  $("info").setAttribute("aria-expanded", String(open));
-  if (open) $("closeInfo").focus();
-  else if (wasOpen) $("info").focus();
+function toggleInspector(force) {
+  const isCompact = matchMedia("(max-width:1180px)").matches;
+  if (isCompact) {
+    const open = force ?? !document.body.classList.contains("detailsOpen");
+    document.body.classList.toggle("detailsOpen", open);
+    $("info").setAttribute("aria-expanded", String(open));
+    if (open) $("closeInfo").focus();
+  } else {
+    inspectorPinned = force ?? !inspectorPinned;
+    $("deskSplit").classList.toggle("inspectorHidden", !inspectorPinned);
+    $("info").setAttribute("aria-expanded", String(inspectorPinned));
+  }
 }
 $("back").onclick = () => {
-  setInspector(false);
-  document.body.classList.remove("open");
+  document.body.classList.remove("open", "detailsOpen");
   document.querySelector(".chosen")?.focus();
 };
-$("info").onclick = () => setInspector(true);
-$("closeInfo").onclick = () => setInspector(false);
-matchMedia("(max-width:1120px)").addEventListener("change", () => setInspector(false));
+$("info").onclick = () => toggleInspector();
+$("closeInfo").onclick = () => toggleInspector(false);
+matchMedia("(max-width:1180px)").addEventListener("change", () => {
+  document.body.classList.remove("detailsOpen");
+});
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".evidence,#info")) setInspector(false);
+  if (document.body.classList.contains("detailsOpen") && !e.target.closest(".inspector,#info")) {
+    toggleInspector(false);
+  }
 });
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
-  if (document.body.classList.contains("detailsOpen")) {
-    if (e.key === "Escape") setInspector(false);
+  if (e.key === "Escape" && document.body.classList.contains("detailsOpen")) {
+    toggleInspector(false);
     return;
   }
   if (
