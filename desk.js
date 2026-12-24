@@ -57,6 +57,7 @@ let page = 1,
   lastQueue = "",
   lastStats = "",
   inspectorPinned = true;
+const ackAnimated = new Set();
 
 for (const [key, label] of Object.entries(states)) $("filter").add(new Option(label, key));
 
@@ -460,6 +461,79 @@ function evidence(c) {
   $("history").replaceChildren(...events);
 }
 
+const TRACK_STEPS = ["Failed", "Contacted", "Replied", "Confirmed", "Written to TMS"];
+
+function computeTrack(c) {
+  const ev = c.events || [];
+  const failed = ev.length > 0;
+  const contacted = ev.some((e) => e[1] === "agent");
+  const replied = ev.some((e) => e[1] === "customer");
+  const confirmed = ev.some(
+    (e) => e[1] === "system" && e[2].startsWith("Requested ") && e[2] !== "Requested opt_out",
+  );
+  const written = ev.some(
+    (e) => e[1] === "system" && e[2].startsWith("Acknowledged ") && e[2] !== "Acknowledged opt_out",
+  );
+  const done = [failed, contacted, replied, confirmed, written];
+  let stopped = null;
+  if (c.state === "blocked") stopped = { label: "Opted out", tone: "danger" };
+  else if (c.state === "ops") stopped = { label: "Needs review", tone: "danger" };
+  else if (c.state === "review") stopped = { label: c.retry ? "Retry pending" : "Check TMS", tone: "warn" };
+  else if (c.state === "closed") stopped = { label: "Closed", tone: "danger" };
+  else if (c.state === "human") stopped = { label: "Desk owned", tone: "info" };
+  return { done, written, stopped };
+}
+
+function renderRescueTrack(c) {
+  const host = $("rescueTrack");
+  const { done, written, stopped } = computeTrack(c);
+  const list = node("ol", "", "trackSteps");
+  let lastDone = -1;
+  done.forEach((v, i) => {
+    if (v) lastDone = i;
+  });
+  const activeIdx = stopped ? -1 : written ? -1 : Math.min(lastDone + 1, TRACK_STEPS.length - 1);
+  const shouldAnimateAck = written && !ackAnimated.has(c.id);
+  if (written) ackAnimated.add(c.id);
+
+  TRACK_STEPS.forEach((label, idx) => {
+    const isDone = done[idx];
+    const isCurrent = idx === activeIdx;
+    const isTms = idx === TRACK_STEPS.length - 1;
+    let cls = "trackStep";
+    if (isDone) cls += " done";
+    if (isTms && isDone) cls += " tmsAck";
+    if (isTms && shouldAnimateAck) cls += " justAcked";
+    if (isCurrent) cls += " current";
+    const li = node("li", "", cls);
+    if (isCurrent || (isTms && isDone && !stopped)) li.setAttribute("aria-current", "step");
+    const dot = node("span", "", "stepDot");
+    dot.setAttribute("aria-hidden", "true");
+    const text = node("span", label, "trackStepText");
+    li.append(dot, text);
+    list.append(li);
+  });
+
+  const completedCount = done.filter(Boolean).length;
+  const compactText = stopped
+    ? stopped.label
+    : written
+      ? "Written to TMS"
+      : completedCount + "/5 · " + TRACK_STEPS[Math.max(0, lastDone)];
+  const compactTone = stopped ? stopped.tone : written ? "ok" : "";
+  const compact = node(
+    "span",
+    compactText,
+    "trackCompactLabel" + (compactTone ? " " + compactTone : ""),
+  );
+
+  const children = [list, compact];
+  if (stopped) {
+    children.push(node("span", stopped.label, "trackBadge " + stopped.tone));
+  }
+  host.replaceChildren(...children);
+}
+
 function conversation(c) {
   const article = document.querySelector("article");
   const inspector = document.querySelector(".inspector");
@@ -495,6 +569,7 @@ function conversation(c) {
   else $("link").removeAttribute("href");
   $("take").disabled = !["active", "waiting", "ops"].includes(c.state);
 
+  renderRescueTrack(c);
   evidence(c);
 
   const inner = node("div", "", "feedInner");

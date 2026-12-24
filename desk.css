@@ -627,6 +627,151 @@ article {
   display: none;
 }
 
+/* Phase 1: Conversation Rescue Track */
+.rescueTrack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 22px;
+  background: var(--grouped);
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.trackSteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trackStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tertiary);
+}
+.trackStep:not(:last-child)::after {
+  content: "›";
+  color: var(--tertiary);
+  margin-left: 2px;
+  font-weight: 400;
+}
+.stepDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--elevated);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.trackStep.done {
+  color: var(--ink);
+}
+.trackStep.done .stepDot {
+  border-color: var(--blue);
+  background: var(--blue);
+  position: relative;
+}
+.trackStep.done .stepDot::after {
+  content: "";
+  width: 6px;
+  height: 3.5px;
+  border-left: 1.8px solid #ffffff;
+  border-bottom: 1.8px solid #ffffff;
+  transform: rotate(-45deg) translateY(-0.5px);
+}
+.trackStep.done.tmsAck {
+  color: var(--green);
+  font-weight: 600;
+}
+.trackStep.done.tmsAck .stepDot {
+  border-color: var(--green);
+  background: var(--green);
+}
+.trackStep.current {
+  color: var(--blue);
+  font-weight: 600;
+}
+.trackStep.current .stepDot {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+.trackStep.stopped .stepDot {
+  border-color: var(--red-dot);
+  background: var(--red-dot);
+  color: #ffffff;
+}
+.trackStep.done.justAcked .stepDot {
+  animation: ackPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes ackPulse {
+  0% {
+    transform: scale(0.7);
+    box-shadow: 0 0 0 0 rgba(24, 121, 78, 0.45);
+  }
+  60% {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 7px rgba(24, 121, 78, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(24, 121, 78, 0);
+  }
+}
+.trackBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--fill);
+  color: var(--secondary);
+}
+.trackBadge.danger {
+  background: rgba(196, 30, 30, 0.11);
+  color: var(--red);
+}
+.trackBadge.warn {
+  background: rgba(178, 80, 0, 0.12);
+  color: var(--orange);
+}
+.trackBadge.info {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.trackCompactLabel {
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.trackCompactLabel.danger {
+  color: var(--red);
+}
+.trackCompactLabel.warn {
+  color: var(--orange);
+}
+.trackCompactLabel.ok {
+  color: var(--green);
+}
+@media (prefers-reduced-motion: reduce) {
+  .trackStep.done.justAcked .stepDot {
+    animation: none;
+  }
+}
+
 /* Apple Messages-Style Airy Transcript */
 #feed {
   flex: 1;
@@ -1387,6 +1532,30 @@ dialog::backdrop {
   }
   .chatHeader {
     padding: 8px 12px;
+  }
+  .rescueTrack {
+    padding: 7px 12px;
+  }
+  .trackSteps {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .trackStep:not(:last-child)::after {
+    content: "";
+    width: 12px;
+    height: 1.5px;
+    background: var(--hairline-strong);
+    margin-left: 0;
+  }
+  .trackStep.done:not(:last-child)::after {
+    background: var(--blue);
+  }
+  .trackStepText,
+  .trackBadge {
+    display: none;
+  }
+  .trackCompactLabel {
+    display: inline-block;
   }
   #feed {
     padding: 16px 14px;
