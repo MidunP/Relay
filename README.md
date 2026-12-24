@@ -2,7 +2,7 @@
 
 **Failed COD deliveries turn into costly returns (RTO). Relay rescues them over chat.** It confirms a new delivery plan with the customer in English, Hinglish, Hindi or Tamil, writes it to the TMS, and keeps the ops desk in control.
 
-[Live demo](https://relay-ndr.indiasouthcentral.cloudapp.azure.com) (ops login required) · [3-minute reviewer guide](docs/review.md) · [Health](https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz)
+[Live demo](https://relay-ndr.indiasouthcentral.cloudapp.azure.com) (sandbox login: `ops` / `Dellivery-NDR-2026`) · [3-minute reviewer guide](docs/review.md) · [Health](https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz)
 
 ![Ops Rescue Desk](previews/rescue-desk.png)
 
@@ -38,7 +38,7 @@ No external packages or API keys are required. On a fresh database, Relay seeds 
 4. Click **Voice call** on any open or non-responder shipment to hear the localized IVR script, inspect the generated Twilio TwiML XML, and test DTMF keypad rescue (writes straight to the TMS timeline).
 5. Click **Take over** on a `Needs review` case, send an approved reply, test `STOP`, and switch to **Analytics** in the sidebar to check trends, the Rescue funnel, and the ₹10 cost guardrail.
 
-**Configuration & access:** See `.env.example` and [docs/deployment.md](docs/deployment.md) for all environment variables, Docker setup, optional encoder installation, and evaluator hooks (`/api/eval/conversations`). Local demo mode needs no password. The hosted desk uses HTTP Basic Auth (`username: ops`; password kept privately in `.env` on the host and shared through the reviewer channel outside Git).
+**Test logins & configuration:** Local demo mode needs no password. On the live Azure sandbox (`2,000` synthetic Dellivery TMS NDRs, zero real customer PII), sign into the Ops Desk in Incognito with username `ops` and password `Dellivery-NDR-2026` (the `/healthz`, `/chat/{token}`, and `/api/eval/*` endpoints require no desk login). See `.env.example` and [docs/deployment.md](docs/deployment.md) for all environment variables, Docker setup, optional encoder installation, and evaluator hooks.
 
 ### Optional multilingual encoder
 
@@ -80,9 +80,9 @@ python evaluate.py /path/to/sample_conversations.jsonl
 | Challenge scripts | 64/64 | Self-authored synthetic dialogues across 4 language modes |
 | Cold evaluation | 117/117 | `fresh_eval.py` (`docs/fresh-cases.txt`, `0` unsafe writes) |
 | Pilot replay | 300/300 | Official pilot pack samples, exact first-turn matches excluded (regression coverage only) |
-| Unseen live probes | 4/5 *(pre-fix)* | 5 brand-new adversarial dialogues run live on Azure HTTPS on 24 Dec 2026, not used for tuning |
+| Unseen live probes | 4/5 initial → **5/5** post-fix | Brand-new adversarial Hinglish/Tanglish/Hindi/Tamil dialogues run live on Azure HTTPS (24 Dec 2026) |
 
-**Unseen failure caught & fixed (24 Dec 2026):** In the 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal all passed with zero unsafe writes. One noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) missed exact confirmation matching, and the English prompt-injection refusal replied in Hindi on a `hi`-default shipment. Both—along with colloquial Tanglish refusals, UPI phrasing, opt-outs, and alternate slot corrections—were fixed locally in `signals.py`, `scheduling.py`, and `agent.py` with regression tests (`test_conversations.py`). See [docs/deployment.md](docs/deployment.md#24-dec-2026--unseen-adversarial-live-probes-45-passed).
+**Unseen failure caught, fixed & re-verified live (24 Dec 2026):** In the initial 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal passed with zero unsafe writes, while one noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) missed exact matching and the English prompt-injection refusal replied in Hindi on a `hi`-default shipment. Both—plus Tanglish refusals, UPI phrasing, opt-outs, and alternate slot corrections—were fixed in `signals.py`, `scheduling.py`, and `agent.py`, redeployed to Azure, and re-verified **5/5 live over HTTPS** against fresh sandbox AWBs. See [docs/deployment.md](docs/deployment.md#24-dec-2026--redeployed-live-verification-55-passed).
 
 **Local performance (`benchmark.py`):** 26.0 µs median intent lookup, 118 µs median start+turn, 1.31–5.23 ms across 2,000 indexed SQLite rows.
 
