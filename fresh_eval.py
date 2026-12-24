@@ -4,8 +4,8 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
+import argparse
 import json
-import sys
 import agent
 import semantic
 import signals
@@ -91,11 +91,25 @@ def score(goal, messages, model, reason="CUSTOMER_NOT_REACHABLE"):
 
 
 def main():
-    suite = list(cases(sys.argv[1]))
-    if len(sys.argv) > 2:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "suite",
+        nargs="?",
+        default="docs/fresh-cases.txt",
+        help="Path to a pipe-delimited case file (default: docs/fresh-cases.txt)",
+    )
+    parser.add_argument(
+        "pilot",
+        nargs="?",
+        default=None,
+        help="Optional pilot sample_conversations.jsonl to verify zero first-turn overlap",
+    )
+    args = parser.parse_args()
+    suite = list(cases(args.suite))
+    if args.pilot:
         official = [
             json.loads(line)
-            for line in Path(sys.argv[2]).read_text(encoding="utf8").splitlines()
+            for line in Path(args.pilot).read_text(encoding="utf8").splitlines()
             if line
         ]
         seen = {

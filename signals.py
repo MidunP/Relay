@@ -52,9 +52,10 @@ def confirmed(text):
     return bool(
         re.fullmatch(
             r"(?:बिल्कुल|हाँ ठीक है|haan thik hai|yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
-            r"yes go ahead|yes that works|sounds good|that works|ok done|yes book it|yes please do|please confirm|i confirm|ठीक है|हाँ जी|हां जी|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
+            r"yes go ahead|yes that works|sounds good|that works|ok done|done|kar do|kardo|yes book it|yes please do|please confirm|i confirm|ठीक है|हाँ जी|हां जी|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
             r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
-            r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|ठीक है|कर दीजिए|சரிதான்))?",
+            r"(?: (?:bhai|yaar|bro|sir|ma'am|mam|ji))?"
+            r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|thik hai|ठीक है|कर दीजिए|சரிதான்))?",
             text,
         )
     )

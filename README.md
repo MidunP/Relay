@@ -73,12 +73,12 @@ python evaluate.py /path/to/sample_conversations.jsonl
 
 | Check | Result | Data |
 | --- | --- | --- |
-| Unit tests | 99/99 | Local suite (`test_*.py`) |
+| Unit tests | 100/100 | Local suite (`test_*.py`) |
 | Challenge scripts | 64/64 | Self-authored synthetic dialogues across 4 language modes |
 | Pilot replay | 300/300 | Official pilot pack samples, exact first-turn matches excluded (regression coverage only) |
-| Unseen live probes | 4/5 | 5 brand-new adversarial dialogues run live on Azure HTTPS on 24 Dec 2026, not used for tuning |
+| Unseen live probes | 4/5 *(pre-fix)* | 5 brand-new adversarial dialogues run live on Azure HTTPS on 24 Dec 2026, not used for tuning |
 
-**Known unseen failure (24 Dec 2026):** In the 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal all passed with zero unsafe writes. One noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) failed to match the exact confirmation list and dropped the pending slot proposal; the English prompt-injection refusal also replied in Hindi because the shipment defaulted to `hi`. See [docs/deployment.md](docs/deployment.md#24-dec-2026--unseen-adversarial-live-probes-45-passed) for the full live log.
+**Unseen failure caught & fixed (24 Dec 2026):** In the 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal all passed with zero unsafe writes. One noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) missed exact confirmation matching, and the English prompt-injection refusal replied in Hindi on a `hi`-default shipment. Both were fixed locally in `signals.py` and `agent.py` with regression tests (`test_conversations.py`) ready for the next Azure container rebuild. See [docs/deployment.md](docs/deployment.md#24-dec-2026--unseen-adversarial-live-probes-45-passed).
 
 **Local performance (`benchmark.py`):** 22.4 µs median intent lookup, 188 µs median turn, 1.35–5.99 ms across 2,000 indexed SQLite rows.
 

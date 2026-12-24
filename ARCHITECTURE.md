@@ -1,63 +1,53 @@
 # Architecture
 
-    TMS open pages ──► poller ─────────┐
-    evaluator + AWB ─► tenant lookup ──┴─► SQLite conversation ◄── timer
-                                                ▲   │
-    customer web chat / desk / evaluator ─► turn handler
-                                                │
-                              language + trigram intent + rules
-                                                │
-                             structured proposal → confirmation
-                                                │
-                              rate gate → TMS → timeline → desk
+```text
+TMS open pages ──► poller ─────────┐
+evaluator + AWB ─► tenant lookup ──┴─► SQLite conversation ◄── timer / recovery
+                                            ▲   │
+customer web chat / desk / evaluator ─► agent.turn() (5 stages)
+                                            │
+                  safety/opt-out → language/policy → confirm → intent → proposal
+                                            │
+                          per-key rate gate → TMS → timeline → desk
+```
 
-## Data and boundaries
+## Module boundaries
 
-One SQLite chats row per (SHA-256 tenant fingerprint, AWB), with random conversation id and JSON state. State contains brand, city, reason, language, lifecycle, address fragments, proposed action, confirmed payload and timestamped events. The service omits customer names and phone fields from intake. Raw chat and corrected addresses remain in operational storage. No third-party prompts, raw application request logs or key persistence. Use encrypted storage and a retention policy before using real data. Model features come from synthetic samples.
-
-### SQLite storage
-
-| Table | Key and purpose |
+| Module | Responsibility |
 | --- | --- |
-| chats | id, unique (scope, awb). Current conversation JSON including proposal, events and retry state. |
-| previous_attempts | id, indexed by (scope, awb). Archived conversation snapshots. |
-| queue | id. Indexed search summary, contact and rescue flags, resolution minutes, reminder and retry deadlines. |
-| optouts | contact. Persistent suppression identifier. |
+| `server.py` | HTTP boundary, Basic Auth, per-response CSP script nonces, SQLite store, poller, reminder timer, retry recovery worker, sanitized error logs |
+| `tms.py` | Single-process per-key rate gate (`2.05s` spacing for 30 req/min), `Retry-After` + exponential jittered 5xx retries, cursor pagination |
+| `agent.py` | Five-stage turn pipeline (`_detect_language`, `_wants_repeat`, `_classify_intent`, `_semantic_fallback`, `_build_proposal`) and `IntentIndex` trigram search |
+| `signals.py` | Input normalization, `STOP` opt-out, human-escalation cues, explicit full-message confirmation, conflict/negation and price-promise guards |
+| `scheduling.py` | IST relative dates (today to +3 days, excluding Sundays), slot windows, clock-to-window mapping, explicit slot corrections |
+| `addressing.py` | Same-city address/landmark/PIN extraction, carrier serviceability lookup, pilot city-vs-PIN conflict check |
+| `semantic.py` | Optional offline multilingual encoder (`paraphrase-multilingual-mpnet-base-v2`), thresholded suggestions only — never executes writes |
+| `policies.py` | Startup-validated per-brand tone, allowed languages, and allowed actions (`brands.json`); `STOP` always overrides policy |
+| `queue_store.py` | Indexed operator queue read model updated in the same SQLite transaction as `chats`, supporting priority/recency/arrival sorting |
+| `attempts.py` | Safe ordering and archiving of repeated NDR attempts on the same AWB without trusting page order |
 
-One process shares a locked SQLite connection and replaces the conversation JSON on save. This keeps the queue and conversation consistent at pilot scale. Long histories increase write cost and the timer competes for the same lock. Multi-worker hosting would require coordinated rate limiting, worker leases and a shared store.
+## SQLite data model
 
-## Decisions
+| Table | Key & purpose |
+| --- | --- |
+| `chats` | `id` PK, `unique(scope, awb)`. Current conversation JSON (lifecycle, proposal, confirmed payload, retry metadata, timestamped events). Customer names and raw phone numbers are dropped at intake. |
+| `previous_attempts` | `id` PK, indexed by `(scope, awb)`. Archived timelines from earlier delivery attempts without keys, contact digests, or active chat tokens. |
+| `queue` | `id` PK, indexed by `(scope, state)`, `(scope, minutes)`, `reminder`, `retry`. Lightweight summary rows and deadlines for fast desk paging and background workers. |
+| `optouts` | `contact` PK. Tenant-scoped HMAC-SHA256 digest of normalized Indian mobile numbers for cross-AWB `STOP` suppression. |
 
-The HTTP boundary and SQLite store live in server.py. tms.py owns rate limits, HTTP retries and cursor traversal. policies.py loads validated JSON at startup. agent.py owns transitions. signals.py normalizes input and checks consent, payment and refusal cues. addressing.py assembles same-city corrections. scheduling.py checks date and slot proposals. The desk requests summaries and fetches one timeline at a time.
+## Reliability, consent & recovery
 
-A nearest-neighbour classifier compares normalized character trigrams by cosine similarity. Script and explicit intent rules take precedence. A bounded action set and localized replies limit commercial promises. Relative dates use IST. Address changes keep the existing city. STOP bypasses confirmation and suppresses future messages. Human takeover disables automation except opt-out. The timer checks every 20 seconds, reminds once after 30 minutes and escalates at one hour.
+- **Idempotent write-back:** Every confirmed action persists its intent, payload, and retry deadline in SQLite *before* calling the TMS, reusing the deterministic key `{conversation_id}-{route}` on every retry.
+- **Retry schedule:** Background worker checks every 15s and runs up to 3 recovery rounds (`60s`, `120s`, `240s`), skipping permanent `4xx` rejections and expired booking dates. Uncertain outcomes surface in the desk for manual reconciliation against `GET /v1/shipments/{awb}`.
+- **Contact-scoped STOP:** A `STOP` message persists the local opt-out digest, suppresses all other active conversations for that contact in one transaction before the remote TMS call, and takes precedence over brand policy and operator takeover.
+- **Repeated attempts:** A newer NDR attempt on the same AWB archives the prior timeline into `previous_attempts`, rotates the conversation ID and customer chat token, and flags desk review if a prior write or recipient contact was unresolved.
+- **Security boundaries:** Customer links (`/chat/{token}`) use a 32-char random capability token separate from internal IDs and omit system events. Operator/chat pages set `Content-Security-Policy` (per-response script nonce), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `8 KB` JSON body limits.
 
-Polling tolerates dropped webhooks. A serial per-key gate spaces starts by 2.05 seconds. A full 40-page sweep takes about 80 seconds without contention. Retry 5xx and transport failures with jittered exponential delays and honor Retry-After. Each confirmed action persists its intent before sending. Every retry uses the same conversation and route key. Duplicate confirmations after resolution cannot rebook. On uncertain completion, inspect GET /v1/shipments/{awb} and reconcile the timeline before any manual change. Before writing, store the action, body and retry deadline in SQLite. A worker checks every 15 seconds. For interrupted requests it retries with the same key after 60 seconds, then waits 120 and 240 seconds between further rounds. Each round uses the standard transport retry policy. Stop after three recovery rounds or when the booking date expires. A failed STOP stays locally blocked. Verify unacknowledged actions manually. If STOP interrupts a prior recovery, review that prior action separately.
+## Trade-offs & scaling limits
 
-A single process owns the locks. Eval keys live in memory and need another start request after restart. Newer attempts rotate the conversation and archive the prior timeline. Ambiguous orderings preserve the existing state. The desk returns 50 summaries per page (sorted by operational priority — `ops`/`review` first, then `human`, `active`, `waiting`, `payment_pending`, and resolved states — with optional recency or arrival-order sorting) and loads the selected transcript separately. `Rescue desk` and `Analytics` are separate full-page workspace views sharing the same tenant metrics payload. queue_store.py maintains indexed summaries in the same transaction as each conversation. Counts and substring searches scan the tenant summaries, while reminders and recovery use due-time indexes. Large deployments should replace whole-record updates with transactional events, a durable outbox and worker leases. Capability links need expiry and stronger identity checks for production. Template replies constrain desk flexibility. Free-form negation, multiple requests and incomplete addresses need more adversarial testing.
+- **Single-process SQLite lock:** One process owns the DB connection, conversation locks, and per-key rate limiter. Rewriting full JSON rows is simple and atomic at pilot scale (2,000 NDRs; `1.35–5.99 ms` indexed reads), but multi-worker production needs Postgres, transactional event tables, a durable outbox, and shared Redis rate limiting.
+- **In-memory evaluator keys:** Tenant keys supplied to `/api/eval/conversations` stay in RAM only (never written to SQLite), so an interrupted eval retry needs another start call after a process restart.
+- **Local inference over hosted LLMs:** Character-trigram search (`22.4 µs` median) + deterministic rules + optional offline encoder avoids sending PII to third-party APIs and keeps compute well under ₹1/rescue, at the cost of narrower handling of highly colloquial unseen phrasing.
+- **Template operator replies & web channel:** Approved desk templates prevent off-policy commercial promises but limit free-form nuance; web capability links need expiry and channel delivery receipts before production WhatsApp rollout.
 
-
-## Access and evidence
-
-The customer URL uses a random token distinct from the conversation ID. Its feed omits system events and the token grants the ability to reply. Existing installations issue new links on first startup after the migration. Operators can open the link for testing, so possession of a link is not independent customer authentication. Only the simulator accepts direct operator-side customer messages. The evaluator requires an explicitly started conversation and the feature flag. Deploy behind TLS. Desk credentials, customer links and evaluator IDs must remain private.
-
-Brand profiles select a greeting, permitted languages and a set of actions. A disallowed action goes to staff before collecting more details. Confirmation and recovery recheck the policy, and STOP overrides it. The demo uses a restricted fictional brand to show escalation. An exhausted or rejected write remains visible for manual review. Permanent HTTP errors such as a rejected payload skip background retry.
-
-
-## Reliability and consent
-
-[Fault tests and coverage](docs/reliability.md) describe the restart and concurrency checks. A conversation lock serializes customer replies, takeover and write recovery. When a recognized Indian mobile number is available, matching conversations share a lock. The application derives a tenant-specific HMAC digest from the normalized number using the sandbox key. The raw TMS phone field is dropped. A user who types a number into chat can still include it in the restricted transcript.
-
-A local SQLite transaction saves the STOP intent, records the digest in optouts and suppresses related active conversations before the remote call. Future matching NDRs skip the opening message. Contact matching is scoped to a stable key and records containing a digest. Treat digests as sensitive data. Production use needs separate key management, key rotation and retention controls.
-
-
-## Indexed inference
-
-IntentIndex maps each distinct trigram to candidate example IDs at startup. Query overlap counts preserve the original cosine scores and tie rules. Only scheduling terms receive spelling normalization. Consent checks stay separate from nearest-neighbour matching. See [runtime and regression measurements](docs/generalization.md).
-
-
-## Optional semantic fallback and new attempts
-
-The optional encoder runs only on eligible messages that would otherwise be redirected. It has no tool access and cannot create a confirmation. The agent validates the proposed action against the brand profile. A higher similarity and margin are required for returns and prepaid. Similarities measure vector alignment, not calibrated confidence.
-
-The active chats table retains one record per tenant and AWB. previous_attempts stores archived operator timelines without keys, contact fingerprints or customer-link tokens. Current and historical records are separated at the API boundary. Queue totals refer to current attempts. See [the backend guide](docs/semantic.md) for incident ordering and review conditions.
+See [docs/reliability.md](docs/reliability.md), [docs/generalization.md](docs/generalization.md), and [docs/semantic.md](docs/semantic.md) for detailed fault, latency, and routing measurements.

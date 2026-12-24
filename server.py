@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import threading
 import time
 import urllib.parse as url
@@ -820,7 +821,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send({}, 400)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
-        except Exception:
+        except Exception as failure:
+            route = re.sub(r"[a-f0-9]{32}", "<id>", self.path.split("?")[0])
+            print(
+                f"[relay] 502 {self.command} {route}: {type(failure).__name__}",
+                file=sys.stderr,
+                flush=True,
+            )
             self.send({}, 502)
 
 

@@ -239,169 +239,118 @@ def next_prompt(c):
     return say(c, c["topic"])
 
 
-def turn(c, t, model, api):
-    clean = signals.normalize(t)
-    s = clean.lower()
-    has = lambda pattern: re.search(pattern, s)
-    log(c, "customer", t)
+_HINGLISH_WORDS = re.compile(
+    r"\b(?:kal|haan|nahi|nhi|hai|parso|bhej|karo|bhai|yaar|mera|pata|subah|shaam|dopahar|paisa|paise|kya|wapas|vapas|chahiye|karna|dunga)\b"
+)
+_ENGLISH_WORDS = re.compile(
+    r"\b(?:tomorrow|please|morning|afternoon|evening|today|yes|address|discount|refund|shipping|delivery|deliver|parcel|order|cancel|return|payment|link|change|instructions|wrong|driver|courier|agent|support|human)\b"
+)
+_REPEAT_SHORT = re.compile(
+    r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|"
+    r"kya\??|क्या\??|என்ன\??|(?:ek|aik) baar (?:phir|aur) batao|कब (?:आएंगे|आयेंगे)\??|"
+    r"(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)"
+)
+_ABUSE = re.compile(
+    r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
+)
+_REJECT_PROPOSAL = re.compile(
+    r"^(?:no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை|not then|i prefer not to|not that time|"
+    r"no thanks|no thank you|no please|that won't work|no that won't work)$"
+)
+_OFF_TOPIC = re.compile(r"cricket|match|score|मैच|மேட்ச்")
 
-    def reply(msg):
-        log(c, "agent", msg)
 
-    def commit(a, d):
-        if not allowed(c, a):
-            return handoff(c)
-        if a == "opt_out" and c.pop("retry", None):
-            log(
-                c,
-                "system",
-                "STOP interrupted pending recovery · verify previous action manually",
-            )
-        c.update(
-            action=a,
-            state="blocked" if a == "opt_out" else "review",
-            payload=d,
-            pending=None,
-        )
-        log(c, "system", "Requested " + a)
-        api(a, d)
-        acknowledge(c, a)
-
-    c.pop("inference", None)
-    if c["state"] == "blocked":
-        return
-    if signals.opts_out(s):
-        return commit("opt_out", {})
-    if c["state"] == "review" and c.get("retry"):
-        # The original may already have landed. Never resend after a change
-        # of mind, and never claim the carrier cancelled the first request.
-        if not signals.confirmed(s) and s not in {
-            "thanks",
-            "thank you",
-            "धन्यवाद",
-            "நன்றி",
-        }:
-            c.pop("retry")
-            handoff(
-                c, "Customer follow-up interrupted retry · reconcile original write"
-            )
-        return
-    if not resume_or_route(c, s):
-        return
-    c["state"] = "active"
-    score, a, l = predict(clean, model)
-    now = today()
-    s = clock_slot(corrected_slot(s, now))
-    clause = signals.delivery_clause(s)
-    clause, tokens = preferred_delivery(clause, now)
-    if clause != s and not any(tokens):
-        clause = s
-        tokens = schedule_tokens(s, now)
-    scheduling = any(tokens)
-    confirmation = signals.confirmed(s)
-    if c.get("pending") and c["pending"][0] == "reattempt" and s in {"ji", "जी"}:
-        confirmation = True
-    if confirmation and c.get("pending") and not has("[ऀ-ॿ஀-௿]"):
-        pass  # Keep the conversation language on short acknowledgements.
-    elif has("[ऀ-ॿ]"):
-        c["lang"] = "hi"
-    elif has("[஀-௿]"):
-        c["lang"] = "ta"
-    elif has(r"\b(kal|haan|nahi|hai|parso|bhej|karo)\b"):
-        c["lang"] = "hinglish"
-    elif has(r"\b(?:naalai|maalai|kaalai|madhiyam|seri|aama)\b"):
-        c["lang"] = "ta"
-    elif has(r"\b(?:flat|house|road|street|near|apartment|lane)\b") and not has(
-        r"\b(?:ke paas|gali|mera|ghar|hai)\b"
+def _detect_language(conversation, text, score, model_lang, is_confirmation):
+    """Update conversation language from explicit script and lexical cues."""
+    if is_confirmation and conversation.get("pending") and not re.search("[ऀ-ॿ஀-௿]", text):
+        return  # Keep existing language on short Latin confirmations.
+    if re.search("[ऀ-ॿ]", text):
+        conversation["lang"] = "hi"
+    elif re.search("[஀-௿]", text):
+        conversation["lang"] = "ta"
+    elif re.search(r"\b(kal|haan|nahi|hai|parso|bhej|karo)\b", text):
+        conversation["lang"] = "hinglish"
+    elif re.search(r"\b(?:naalai|maalai|kaalai|madhiyam|seri|aama)\b", text):
+        conversation["lang"] = "ta"
+    elif re.search(r"\b(?:flat|house|road|street|near|apartment|lane)\b", text) and not re.search(
+        r"\b(?:ke paas|gali|mera|ghar|hai)\b", text
     ):
-        c["lang"] = "en"
+        conversation["lang"] = "en"
     elif score > 0.55:
-        c["lang"] = l
-    elif has("tomorrow|please|morning|yes|address"):
-        c["lang"] = "en"
-    if c["lang"] not in policy(c)["languages"]:
-        return handoff(c)
-    p = c["pending"]
-    c["pending"] = None
-    if has(
-        r"wrong (?:phone|number|person|recipient)|not my number|गलत नंबर|गलत नम्बर|தவறான எண்"
-    ):
-        return handoff(c, "Recipient mismatch · verify contact")
-    if signals.wants_human(s):
-        return handoff(c, "Customer requested an operator")
+        conversation["lang"] = model_lang
+    elif _ENGLISH_WORDS.search(text) and not _HINGLISH_WORDS.search(text):
+        conversation["lang"] = "en"
+
+
+def _wants_repeat(pending, text):
+    stripped = text.rstrip("?")
+    return bool(
+        signals.REPEAT.fullmatch(stripped)
+        or (pending[0] == "reattempt" and signals.REPEAT_SLOT.fullmatch(stripped))
+        or (pending[0] == "address_update" and signals.REPEAT_ADDRESS.fullmatch(stripped))
+        or _REPEAT_SHORT.fullmatch(text)
+    )
+
+
+def _semantic_fallback(conversation, clean, text, model):
+    """Consult optional offline multilingual encoder only on redirected messages."""
+    router = getattr(model, "router", None)
+    if not (router and semantic.eligible(clean)):
+        return None
+    try:
+        suggestion = router.predict(clean)
+    except (RuntimeError, ValueError, OSError):
+        log(conversation, "system", "Semantic model unavailable · used local rules")
+        return None
+    if suggestion is None:
+        return None
+    label = semantic.accept(suggestion, text)
+    # Store only model metadata, never embeddings or raw customer text.
+    conversation["inference"] = dict(
+        label=suggestion.label,
+        score=round(suggestion.score, 3),
+        margin=round(suggestion.margin, 3),
+        accepted=bool(label),
+    )
+    return label
+
+
+def _classify_intent(conversation, clean, text, score, model_action, scheduling, model):
+    """Map a non-confirmation turn to an action or direct response/handoff."""
+    if signals.PRICE_REQUEST.search(text):
+        return ("action", "no_promise")
     if (
-        p
-        and not confirmation
-        and (
-            signals.REPEAT.fullmatch(s.rstrip("?"))
-            or (p[0] == "reattempt" and signals.REPEAT_SLOT.fullmatch(s.rstrip("?")))
-            or (
-                p[0] == "address_update"
-                and signals.REPEAT_ADDRESS.fullmatch(s.rstrip("?"))
-            )
-            or re.fullmatch(
-                r"(?:\?+|h+m+|what\??|sorry\??|repeat(?: please)?|come again|which (?:day|slot|time)\??|kya\??|क्या\??|என்ன\??|(?:ek|aik) baar (?:phir|aur) batao|कब (?:आएंगे|आयेंगे)\??|(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)",
-                s,
-            )
-        )
-    ):
-        c["pending"] = p
-        previous = next(msg for _, who, msg in reversed(c["events"]) if who == "agent")
-        return reply(previous)
-    if not confirmation:
-        c.pop("opening_offer", None)
-    if confirmation:
-        if p:
-            if (
-                p[0] == "reattempt"
-                and not 0 <= (dt.date.fromisoformat(p[1]["date"]) - now).days <= 3
-            ):
-                c.pop("date", None)
-                return reply(say(c, "reattempt"))
-            return commit(*p)
-        # Only the original opening question can suggest a new action on
-        # bare assent. A rejected or interrupted offer requires fresh intent.
-        if c["topic"] in ["prepaid", "rto"] and c.pop("opening_offer", False):
-            a = c["topic"]
-        else:
-            return reply(next_prompt(c))
-    elif signals.PRICE_REQUEST.search(s):
-        a = "no_promise"
-    elif (
-        signals.HESITATION.search(s)
+        signals.HESITATION.search(text)
         and not scheduling
-        and not signals.SETTLED_PAYMENT.search(s)
+        and not signals.SETTLED_PAYMENT.search(text)
     ):
-        c.pop("date", None)
-        c.pop("slot", None)
-        if c["topic"] in ("prepaid", "rto"):
-            c["topic"] = "clarify"
-        return reply(next_prompt(c))
-    elif has(
-        r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
+        conversation.pop("date", None)
+        conversation.pop("slot", None)
+        if conversation["topic"] in ("prepaid", "rto"):
+            conversation["topic"] = "clarify"
+        return ("reply", next_prompt(conversation))
+    if _ABUSE.search(text):
+        return ("action", "close_politely")
+    if _REJECT_PROPOSAL.search(text):
+        conversation.pop("date", None)
+        conversation.pop("slot", None)
+        conversation["fields"].clear()
+        if conversation["topic"] in ("prepaid", "rto"):
+            conversation["topic"] = "clarify"
+        return ("reply", next_prompt(conversation))
+    if re.search(
+        r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b",
+        text,
     ):
-        a = "close_politely"
-    elif has(
-        r"^(?:no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை|not then|i prefer not to|not that time|no thanks|no thank you|no please|that won't work|no that won't work)$"
-    ):
-        c.pop("date", None)
-        c.pop("slot", None)
-        c["fields"].clear()
-        if c["topic"] in ("prepaid", "rto"):
-            c["topic"] = "clarify"
-        return reply(next_prompt(c))
-    elif has(
-        r"\b(?:stop|cancel) (?:my |the )?(?:payment|payment link|delivery slot|booking)\b"
-    ):
-        return handoff(c, "Verify which change the customer wants to cancel")
-    elif signals.SETTLED_PAYMENT.search(s):
-        return handoff(c, "Verify prior payment before requesting money")
-    elif (
-        c["topic"] == "address_update"
-        and c["fields"].get("pincode")
-        and c["fields"].get("line1")
-        and not c["fields"].get("landmark")
-        and s
+        return ("handoff", "Verify which change the customer wants to cancel")
+    if signals.SETTLED_PAYMENT.search(text):
+        return ("handoff", "Verify prior payment before requesting money")
+    if (
+        conversation["topic"] == "address_update"
+        and conversation["fields"].get("pincode")
+        and conversation["fields"].get("line1")
+        and not conversation["fields"].get("landmark")
+        and text
         in {
             "pata nahi",
             "pata nhi",
@@ -411,134 +360,234 @@ def turn(c, t, model, api):
             "i do not know",
         }
     ):
-        return reply(say(c, "need_landmark"))
-    elif signals.conflicts(s, scheduling) or (
-        addressing.HINT.search(s)
-        and (signals.PAYMENT.search(s) or signals.REFUSAL.search(s))
+        return ("reply", say(conversation, "need_landmark"))
+    if signals.conflicts(text, scheduling) or (
+        addressing.HINT.search(text)
+        and (signals.PAYMENT.search(text) or signals.REFUSAL.search(text))
     ):
-        c.pop("date", None)
-        c.pop("slot", None)
-        c["fields"].clear()
-        c["topic"] = "clarify"
-        return reply(say(c, "clarify"))
-    elif (
-        has(
-            r"\b(?:dobara|dubara|phir se) (?:bhej|deliver|aa)|एक बार फिर|दोबारा डिलीवरी|மீண்டும் அனுப்ப"
+        conversation.pop("date", None)
+        conversation.pop("slot", None)
+        conversation["fields"].clear()
+        conversation["topic"] = "clarify"
+        return ("reply", say(conversation, "clarify"))
+
+    action = model_action
+    if (
+        re.search(
+            r"\b(?:dobara|dubara|phir se) (?:bhej|deliver|aa)|एक बार फिर|दोबारा डिलीवरी|மீண்டும் அனுப்ப",
+            text,
         )
         and not scheduling
     ):
-        a = "reattempt"
-    elif signals.REFUSAL.search(s):
-        a = "rto"
-    elif signals.PAYMENT.search(s):
-        a = "prepaid"
-    elif has("cricket|match|score|मैच|மேட்ச்"):
-        a = "redirect"
-    elif scheduling and not has(
-        r"\b(?:pin|pincode|address|landmark|\d{6})\b|पता|முகவரி"
+        action = "reattempt"
+    elif signals.REFUSAL.search(text):
+        action = "rto"
+    elif signals.PAYMENT.search(text):
+        action = "prepaid"
+    elif _OFF_TOPIC.search(text):
+        action = "redirect"
+    elif scheduling and not re.search(
+        r"\b(?:pin|pincode|address|landmark|\d{6})\b|पता|முகவரி", text
     ):
-        a = "reattempt"
+        action = "reattempt"
     elif (
-        signals.LOCATION_ERROR.search(s)
-        or addressing.HINT.search(s)
+        signals.LOCATION_ERROR.search(text)
+        or addressing.HINT.search(text)
         or (
             not scheduling
-            and c["topic"] == "address_update"
+            and conversation["topic"] == "address_update"
             and (
-                has(r"\d|पास|ke paas")
+                re.search(r"\d|पास|ke paas", text)
                 or (
-                    c["fields"].get("line1")
-                    and c["fields"].get("pincode")
-                    and not c["fields"].get("landmark")
+                    conversation["fields"].get("line1")
+                    and conversation["fields"].get("pincode")
+                    and not conversation["fields"].get("landmark")
                 )
             )
         )
     ):
-        a = "address_update"
-    elif score < 0.55 or a in ["rto", "opt_out", "prepaid"]:
-        a = "redirect"
-    if a == "redirect" and not has("cricket|match|score|मैच|மேட்ச்"):
-        router = getattr(model, "router", None)
-        if router and semantic.eligible(clean):
-            try:
-                suggestion = router.predict(clean)
-                if suggestion is not None:
-                    label = semantic.accept(suggestion, s)
-                    # Store only model metadata, not embeddings or message text.
-                    c["inference"] = dict(
-                        label=suggestion.label,
-                        score=round(suggestion.score, 3),
-                        margin=round(suggestion.margin, 3),
-                        accepted=bool(label),
-                    )
-                    if label == "human":
-                        return handoff(c, "Customer asked for staff assistance")
-                    if label == "clarify":
-                        c["topic"] = "clarify"
-                        return reply(say(c, "clarify"))
-                    if label:
-                        a = label
-            except (RuntimeError, ValueError, OSError):
-                log(c, "system", "Semantic model unavailable · used local rules")
-        if a == "redirect":
-            c["unclear"] = c.get("unclear", 0) + 1
-            if c["unclear"] >= 3:
-                return handoff(c, "Repeated unclear messages")
-    if a != "redirect":
-        c["unclear"] = 0
-    c["action"] = a
-    if a == "close_politely":
-        c["state"] = "closed"
-        return reply(say(c, a))
-    if a in ["redirect", "no_promise"]:
-        c.pop("date", None)
-        c.pop("slot", None)
-        return reply(
-            (say(c, a) + " " if a == "no_promise" else "") + say(c, c["topic"])
-        )
-    if not allowed(c, a):
-        return handoff(c)
-    if a != c["topic"]:
-        c.pop("date", None)
-        c.pop("slot", None)
-        c["fields"] = {}
-    c["topic"] = a
-    if a == "address_update":
+        action = "address_update"
+    elif score < 0.55 or action in ("rto", "opt_out", "prepaid"):
+        action = "redirect"
+
+    if action == "redirect" and not _OFF_TOPIC.search(text):
+        label = _semantic_fallback(conversation, clean, text, model)
+        if label == "human":
+            return ("handoff", "Customer asked for staff assistance")
+        if label == "clarify":
+            conversation["topic"] = "clarify"
+            return ("reply", say(conversation, "clarify"))
+        if label:
+            action = label
+        else:
+            conversation["unclear"] = conversation.get("unclear", 0) + 1
+            if conversation["unclear"] >= 3:
+                return ("handoff", "Repeated unclear messages")
+    if action != "redirect":
+        conversation["unclear"] = 0
+    return ("action", action)
+
+
+def _build_proposal(conversation, action, clean, clause, now, tokens, api):
+    """Collect structured parameters for an action before asking for consent."""
+    if action == "address_update":
         try:
-            d, prompt = addressing.collect(c["fields"], clean, api)
+            payload, prompt = addressing.collect(conversation["fields"], clean, api)
         except (OSError, RuntimeError):
             # Address collection only reads serviceability. A failed read
             # must never create a write retry or reuse the previous PIN.
-            c["fields"].pop("pincode", None)
-            log(c, "system", "PIN lookup unavailable")
-            c["pin_failures"] = c.get("pin_failures", 0) + 1
-            if c["pin_failures"] >= 3:
-                return handoff(c, "Repeated PIN lookup failures")
-            return reply(say(c, "pin_offline"))
-        if "pincode" in c["fields"]:
-            c.pop("pin_failures", None)
+            conversation["fields"].pop("pincode", None)
+            log(conversation, "system", "PIN lookup unavailable")
+            conversation["pin_failures"] = conversation.get("pin_failures", 0) + 1
+            if conversation["pin_failures"] >= 3:
+                return ("handoff", "Repeated PIN lookup failures")
+            return ("reply", say(conversation, "pin_offline"))
+        if "pincode" in conversation["fields"]:
+            conversation.pop("pin_failures", None)
         if prompt:
-            return reply(say(c, prompt))
-        if addressing.city_conflict(c["city"], d["pincode"]):
-            c["fields"].pop("pincode", None)
-            return reply(say(c, "city_conflict"))
-        d["city"] = c["city"]
-        label = ", ".join(d[k] for k in ("line1", "landmark", "city", "pincode"))
-    elif a == "reattempt":
-        result = proposal(c, clause, now, tokens)
+            return ("reply", say(conversation, prompt))
+        if addressing.city_conflict(conversation["city"], payload["pincode"]):
+            conversation["fields"].pop("pincode", None)
+            return ("reply", say(conversation, "city_conflict"))
+        payload["city"] = conversation["city"]
+        label = ", ".join(payload[k] for k in ("line1", "landmark", "city", "pincode"))
+        return ("propose", (payload, label))
+    if action == "reattempt":
+        result = proposal(conversation, clause, now, tokens)
         if not result:
-            if "date" in c and "slot" not in c:
-                return reply(say(c, "need_slot"))
-            if "slot" in c and "date" not in c:
-                return reply(say(c, "need_date"))
-            return reply(say(c, a))
-        d, label = result
-    else:
-        d = (
-            {"mode": "prepaid"}
-            if a == "prepaid"
-            else {"reason": "Customer confirmed refusal"}
+            if "date" in conversation and "slot" not in conversation:
+                return ("reply", say(conversation, "need_slot"))
+            if "slot" in conversation and "date" not in conversation:
+                return ("reply", say(conversation, "need_date"))
+            return ("reply", say(conversation, action))
+        return ("propose", result)
+    payload = (
+        {"mode": "prepaid"}
+        if action == "prepaid"
+        else {"reason": "Customer confirmed refusal"}
+    )
+    label = say(conversation, "confirm_payment" if action == "prepaid" else "confirm_return")
+    return ("propose", (payload, label))
+
+
+def turn(c, t, model, api):
+    clean = signals.normalize(t)
+    s = clean.lower()
+    log(c, "customer", t)
+
+    def reply(msg):
+        log(c, "agent", msg)
+
+    def commit(action, payload):
+        if not allowed(c, action):
+            return handoff(c)
+        if action == "opt_out" and c.pop("retry", None):
+            log(
+                c,
+                "system",
+                "STOP interrupted pending recovery · verify previous action manually",
+            )
+        c.update(
+            action=action,
+            state="blocked" if action == "opt_out" else "review",
+            payload=payload,
+            pending=None,
         )
-        label = say(c, "confirm_payment" if a == "prepaid" else "confirm_return")
-    c["pending"] = [a, d]
+        log(c, "system", "Requested " + action)
+        api(action, payload)
+        acknowledge(c, action)
+
+    # Stage 1: Safety, opt-out, retry interruption, and lifecycle guard.
+    c.pop("inference", None)
+    if c["state"] == "blocked":
+        return
+    if signals.opts_out(s):
+        return commit("opt_out", {})
+    if c["state"] == "review" and c.get("retry"):
+        if not signals.confirmed(s) and s not in {"thanks", "thank you", "धन्यवाद", "நன்றி"}:
+            c.pop("retry")
+            handoff(c, "Customer follow-up interrupted retry · reconcile original write")
+        return
+    if not resume_or_route(c, s):
+        return
+    c["state"] = "active"
+
+    # Stage 2: Normalize schedule expressions, detect language, and enforce policy.
+    score, model_action, model_lang = predict(clean, model)
+    now = today()
+    s = clock_slot(corrected_slot(s, now))
+    clause = signals.delivery_clause(s)
+    clause, tokens = preferred_delivery(clause, now)
+    if clause != s and not any(tokens):
+        clause = s
+        tokens = schedule_tokens(s, now)
+    scheduling = any(tokens)
+    confirmation = signals.confirmed(s) or bool(
+        c.get("pending") and c["pending"][0] == "reattempt" and s in {"ji", "जी"}
+    )
+    _detect_language(c, s, score, model_lang, confirmation)
+    if c["lang"] not in policy(c)["languages"]:
+        return handoff(c)
+
+    # Stage 3: Escalation cues, repeat requests, and explicit confirmation.
+    pending = c["pending"]
+    c["pending"] = None
+    if re.search(
+        r"wrong (?:phone|number|person|recipient)|not my number|गलत नंबर|गलत नम्बर|தவறான எண்",
+        s,
+    ):
+        return handoff(c, "Recipient mismatch · verify contact")
+    if signals.wants_human(s):
+        return handoff(c, "Customer requested an operator")
+    if pending and not confirmation and _wants_repeat(pending, s):
+        c["pending"] = pending
+        previous = next(msg for _, who, msg in reversed(c["events"]) if who == "agent")
+        return reply(previous)
+    if not confirmation:
+        c.pop("opening_offer", None)
+    if confirmation:
+        if pending:
+            if (
+                pending[0] == "reattempt"
+                and not 0 <= (dt.date.fromisoformat(pending[1]["date"]) - now).days <= 3
+            ):
+                c.pop("date", None)
+                return reply(say(c, "reattempt"))
+            return commit(*pending)
+        if c["topic"] in ("prepaid", "rto") and c.pop("opening_offer", False):
+            action = c["topic"]
+        else:
+            return reply(next_prompt(c))
+    else:
+        # Stage 4: Classify intent (rules + trigrams + optional semantic fallback).
+        kind, value = _classify_intent(c, clean, s, score, model_action, scheduling, model)
+        if kind == "handoff":
+            return handoff(c, value)
+        if kind == "reply":
+            return reply(value)
+        action = value
+
+    # Stage 5: Apply terminal actions or build a proposal for customer confirmation.
+    c["action"] = action
+    if action == "close_politely":
+        c["state"] = "closed"
+        return reply(say(c, action))
+    if action in ("redirect", "no_promise"):
+        c.pop("date", None)
+        c.pop("slot", None)
+        return reply((say(c, action) + " " if action == "no_promise" else "") + say(c, c["topic"]))
+    if not allowed(c, action):
+        return handoff(c)
+    if action != c["topic"]:
+        c.pop("date", None)
+        c.pop("slot", None)
+        c["fields"] = {}
+    c["topic"] = action
+    outcome, detail = _build_proposal(c, action, clean, clause, now, tokens, api)
+    if outcome == "handoff":
+        return handoff(c, detail)
+    if outcome == "reply":
+        return reply(detail)
+    payload, label = detail
+    c["pending"] = [action, payload]
     reply(label + " — " + say(c, "ask"))

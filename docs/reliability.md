@@ -7,7 +7,7 @@ From the repository root, run the following commands on Python 3.11 or later.
     python -m unittest -v
     python evaluate.py /path/to/sample_conversations.jsonl
 
-The first command runs 99 unit test methods, including parameterized cases. The second uses the supplied file and the checked-in classifier. It does not rebuild the model. Both run without contacting the TMS.
+The first command runs 100 unit test methods, including parameterized cases. The second uses the supplied file and the checked-in classifier. It does not rebuild the model. Both run without contacting the TMS.
 
 ## Evidence and limits
 
