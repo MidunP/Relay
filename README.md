@@ -54,8 +54,8 @@ RELAY_ENCODER_PATH=/path/to/local/model python server.py
 | --- | --- | --- |
 | **Live hosting** | Working | Deployed on Azure behind Caddy HTTPS with persistent `/data` SQLite volume ([live checks](docs/deployment.md#live-https-verification-log)). |
 | **TMS integration** | Working | Cursor pagination, 30 req/min per-key pacing, `Retry-After` backoff, and idempotent write recovery. |
-| **Customer chat** | Working | Mobile-first web chat (`chat.html`) with IST past-slot guard, structured address sheet, and localized notices. |
-| **Ops Rescue Desk** | Working | Priority-sorted queue, single-theme macOS-style workspace, full-page Analytics tab, and ₹10 cost calculator. |
+| **Customer chat** | Working | Mobile-first web chat (`chat.html`) with system light/dark mode, localized success card, IST past-slot guard, and structured address sheet. |
+| **Ops Rescue Desk** | Working | Activity-driven Rescue Track, 4-group queue with mini-tracks, Analytics funnel & ₹10 cost calculator, `Cmd/Ctrl+K` search, system light/dark mode. |
 | **Multilingual agent** | Working | English, Hinglish, Hindi and Tamil; explicit confirmation before writes; PIN checks; 30m reminder / 60m escalation. |
 | **Safety & policy** | Working | Contact-scoped `STOP`, zero discount/refund promises, per-brand rules (`brands.json`), no third-party AI calls. |
 | **Out of scope** | Excluded | Outbound WhatsApp Business API delivery, voice calls, payment collection, and unattended edits to confirmed bookings. |

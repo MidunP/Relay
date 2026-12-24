@@ -1245,7 +1245,8 @@
           for (let i = c.messages.length - 1; i >= 0; i--) {
             const [, who, raw] = c.messages[i];
             if (who === "agent" && raw.includes(" — ")) {
-              const lead = raw.split(" — ")[0];
+              const lead = raw.split(" — ")[0].trim();
+              if (lead.endsWith("?")) break;
               const slotMatch = lead.match(/^(\d{4}-\d\d-\d\d) (\S+)$/);
               summaryLine = slotMatch
                 ? dayLabel(new Date(slotMatch[1])) + " · " + slotMatch[2] + " IST"
