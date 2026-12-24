@@ -4,7 +4,7 @@ Run from the repository root with Python 3.11 or later. No API keys are needed f
 
 ## Three-minute demo
 
-1. Run `python server.py`, then open [the desk](http://127.0.0.1:8080). Check the mode in the upper-right corner. Choose **New case** for a fresh AWB. Clear the search field to return to all shipments.
+1. Run `python server.py`, then open [the desk](http://127.0.0.1:8080). Check the mode pill in the upper-left sidebar (`Demo` or `Live TMS`). Use the **`+`** button to open a fresh demo AWB, or switch to **Analytics** in the sidebar segmented control. Clear the search field to return to all shipments.
 2. Choose **Missed delivery**. Open the customer chat in another tab. Send “tomorrow morning” or “day after tomorrow morning” if tomorrow is Sunday. Check the proposed date, then send “evening”. The proposal should change without a write. Send “yes”. Activity should show one request and one simulated acknowledgement. The desk refreshes every five seconds.
 3. Choose **Address issue**. Send “Flat 7, Lake Road, near City Bank, 40001”. The agent should ask for a valid six-digit PIN. Send “400001”, verify the complete address and confirm. In demo mode the PIN check only validates format and a nonzero first digit. Sandbox mode queries the TMS.
 4. Choose **Restricted prepaid** and send “Pay online”. The policy panel excludes prepaid. Expect desk review. Take over, send a template and reply from the separate customer tab. Send STOP there. No further replies should appear.
