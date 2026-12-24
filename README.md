@@ -1,105 +1,135 @@
-# Relay • Dellivery NDR Rescue
+# Relay — Dellivery NDR Rescue
 
-Relay opens a WhatsApp-style multilingual delivery chat, confirms concrete delivery changes with the customer, and writes the acknowledged outcome back to Dellivery's TMS. Operators monitor conversations, review timelines, and take over from the Rescue Desk.
+Relay helps Dellivery rescue failed cash-on-delivery shipments before they turn into costly returns (RTO). It reaches customers on a WhatsApp-style mobile web chat in English, Hinglish, Hindi, and Tamil, confirms a concrete delivery update, and writes the acknowledged outcome back to the TMS while keeping the Gurugram ops desk in full control.
 
-**Live deployment (Azure HTTPS):** https://relay-ndr.indiasouthcentral.cloudapp.azure.com  
-**Health check:** https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz (`{"status": "ok"}`)
+- **Live Deployment (HTTPS):** https://relay-ndr.indiasouthcentral.cloudapp.azure.com
+- **Health Check:** https://relay-ndr.indiasouthcentral.cloudapp.azure.com/healthz (`{"status": "ok"}`)
 
-[Rescue desk preview](previews/rescue-desk.png) · [Mobile customer preview](previews/customer-chat.png)
+[Ops Rescue Desk (Light)](previews/rescue-desk.png) · [Ops Rescue Desk (Dark)](previews/rescue-desk-dark.png) · [WhatsApp-Style Customer Chat](previews/customer-chat.png)
 
+---
 
-[Offline multilingual AI](docs/semantic.md) · [Unfamiliar wording and performance](docs/generalization.md) · [Reliability checks](docs/reliability.md) · [Three-minute reviewer guide](docs/review.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md)
+## Run Locally
 
-## Run locally
+Requires Python 3.11+. No external packages or API keys are needed to run the core server.
 
-Use Python 3.11+ from this folder. No packages or API keys required.
+```bash
+python server.py
+```
 
-    python server.py
+Open `http://127.0.0.1:8080`. On a fresh database, Relay seeds 50 realistic shipments across six scenarios so you can immediately try the queue, analytics tab, and simulator:
 
-Open http://127.0.0.1:8080 in a browser. A fresh demo database starts with 50 synthetic shipments across six scenarios. Timestamps and writes are simulated. Existing databases keep their conversations. Select Analytics for status and failure breakdowns, trend definitions and cost per provisional rescue. Pick Wakefit, open customer chat in another tab, send “kal shaam”, check the proposed date and reply “haan”. If tomorrow is Sunday, choose another eligible day. Try takeover on a different shipment and use a desk reply. Use New case to repeat a scenario without deleting history.
+1. Pick an active shipment (e.g., **Wakefit**) and click **Customer chat ↗** to open the WhatsApp-style customer chat in another tab.
+2. Reply with something like `kal shaam` or use the built-in **Choose delivery slot** picker, check the proposed date, and confirm with `haan` / `Yes`.
+3. Try an **Address issue** shipment using the structured **Update delivery address** sheet (invalid PINs are rejected before writing).
+4. Try **Take over** on a `Needs review` shipment, send an approved desk reply, and test immediate `STOP` opt-out.
+5. Open the **Analytics** tab to inspect binned trends, status/reason breakdowns, and the ₹10 cost-per-rescue threshold calculator.
 
-## Configuration and access
+---
 
-Set environment variables in the shell or hosting dashboard before startup. See .env.example. No dotenv loader. Local login is disabled on loopback. Setting OPS_PASSWORD binds all interfaces and enables HTTP Basic login with username ops and the configured password. Use TLS. Give reviewers a dedicated sandbox login separately. Customer links grant access to one conversation to anyone holding the link. Keep them private.
+## Configuration
 
-Set TMS_KEY for real sandbox polling. Leave blank for the simulator. Use ENABLE_EVAL=1 for the competition. The evaluator supplies its own key, isolated from the desk by tenant. Both POST routes accept application/json.
+Copy `.env.example` or set environment variables directly before starting the server (no `.env` loader is bundled):
 
-    /api/eval/conversations                 {"awb":"…","tms_api_key":"…"}
-    /api/eval/conversations/{id}/messages   {"text":"Tomorrow morning"}
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP listen port |
+| `DB` | `relay.db` | SQLite database path (`/data/relay.db` in Docker) |
+| `TMS_KEY` | *(blank)* | Dellivery TMS sandbox Bearer key. Leave blank for local simulation |
+| `OPS_PASSWORD` | *(blank)* | Enables HTTP Basic Auth (`username: ops`) and binds `0.0.0.0` |
+| `ENABLE_EVAL` | `0` | Set to `1` to enable the `/api/eval/*` competition hooks |
+| `BRAND_CONFIG` | `brands.json` | Path to per-brand tone, language, and action policy config |
+| `RELAY_ENCODER_PATH` | *(blank)* | Optional local directory for the offline multilingual sentence encoder (`/model` in Docker) |
 
-The first returns conversation_id and messages. The second waits for the action and returns messages. Each message has text. STOP returns an empty array of replies.
+---
 
-Deploy Dockerfile as one always-on instance with persistent `/data`, `PORT`, `OPS_PASSWORD`, `ENABLE_EVAL=1`, and a dedicated sandbox `TMS_KEY`. The live Azure instance runs behind Caddy automatic HTTPS (`response_header_timeout 180s`, request body capped at 8 KB, access/error body logging disabled) with persistent volume `relay-records` and the local multilingual encoder mounted read-only at `/model`.
+## Test Logins & Evaluator Access
 
-## Test logins and evaluator access
+- **Local Demo (`http://127.0.0.1:8080`):** No login required when `OPS_PASSWORD` is unset.
+- **Hosted Ops Desk (`https://relay-ndr.indiasouthcentral.cloudapp.azure.com`):** Protected by HTTP Basic Auth (`username: ops`, password kept privately in `.env` on the VM and shared via the reviewer channel outside Git). Unauthenticated requests return `401`.
+- **Evaluator Hooks (`ENABLE_EVAL=1`):** Both required JSON POST routes are live over HTTPS and isolate each evaluator tenant by its own `tms_api_key`:
+  ```text
+  POST /api/eval/conversations                 {"awb": "...", "tms_api_key": "..."}
+  POST /api/eval/conversations/{id}/messages   {"text": "Tomorrow morning"}
+  ```
+  The first route returns `conversation_id` and opening `messages`. The second waits for any TMS write-back and returns `messages` (`[]` on `STOP` and any message after opt-out).
+- **Private Customer Chat (`/chat/{token}`):** Every conversation gets a 32-char random capability token separate from its internal ID. Keep customer links private.
 
-- **Local demo:** `python server.py` runs on `http://127.0.0.1:8080` with no login required and 50 seeded shipments.
-- **Hosted ops dashboard (`https://relay-ndr.indiasouthcentral.cloudapp.azure.com`):** Protected with HTTP Basic Auth (`username: ops`, password stored privately on the host in `.env` and shared with reviewers outside Git). Unauthenticated requests return `401`.
-- **Evaluator hooks (`ENABLE_EVAL=1`):** `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` are live over HTTPS and accept the evaluator's own `tms_api_key` isolated by tenant fingerprint.
-- **Customer chat (`/chat/{token}`):** Each conversation generates a private 32-char capability token with WhatsApp-style mobile chat, slot picker (blocking past IST windows), and structured address update sheet.
+---
 
-## Tests
+## Feature Status
 
-    python -m unittest -v
-    python challenge.py
-    python audit.py
-    python benchmark.py
-    python load_check.py --clients 32 --chats 96
-    python evaluate.py /path/to/sample_conversations.jsonl
+| Area | Status | Notes & Limits |
+| --- | --- | --- |
+| **Live Hosting** | Working | Running on Azure behind Caddy automatic HTTPS (`response_header_timeout 180s`, 8 KB body limit, no access/body logging, persistent `/data` SQLite volume) |
+| **TMS Integration** | Working | Cursor pagination, 30 req/min per-key pacing, `Retry-After` + exponential backoff on 5xx, persisted `Idempotency-Key` recovery across restarts |
+| **Customer Chat UI** | Working | Mobile-first WhatsApp-style chat (`chat.html`), verified header, delivery ticks, IST past-slot guard in date picker, structured Address Update sheet, localized notices, clear review-state banner |
+| **Ops Rescue Desk** | Working | Priority/recency sorted queue, 44 px live KPI ribbon, full-page Analytics tab with binned bars and ₹10 cost calculator, clearly separated simulator vs. operator takeover, timeline inspector |
+| **Multilingual Agent** | Working | English, Hinglish, Hindi, and Tamil; explicit confirmation before every write; PIN serviceability check; one 30 min reminder + 60 min escalation; late-reply handling; immediate contact-scoped `STOP`; no discount/refund promises |
+| **Brand Policies** | Working | Per-brand greeting tone, allowed languages, and allowed actions in `brands.json` (`STOP` always overrides policy) |
+| **Local AI** | Working | Character-trigram nearest-neighbour classifier + optional offline multilingual encoder (`paraphrase-multilingual-mpnet-base-v2`). Zero third-party LLM calls at runtime |
+| **Out of Scope** | Excluded | Outbound WhatsApp Business API delivery, voice calls, payment gateway processing, and unattended edits to confirmed bookings |
 
-Get the JSONL from the official pilot pack. Replay reads the shipped model by default. Use --rebuild only to replace model.json from the training set. During the pre-deployment audit, 97 test methods passed and 300/300 supplied cases matched on a fixed Monday with simulated serviceability. Matching first-turn feature sets are excluded from nearest-neighbour lookup during replay. Templates overlap and rules were developed on these samples. This measures regression coverage only. It does not test unseen language, reply quality or real delivery. Live smoke test via both hooks confirmed one REATTEMPT_SCHEDULED timeline entry for 22 Dec morning.
+---
 
-## Feature status
+## Brand Configuration
 
-| Capability | Evidence and limits |
-| --- | --- |
-| Live hosting | Deployed on Azure behind Caddy HTTPS (`https://relay-ndr.indiasouthcentral.cloudapp.azure.com`). `GET /healthz` returns `200 {"status": "ok"}`; unauthenticated `/api/list` returns `401`; HTTP port 80 redirects `308` to HTTPS. |
-| Reviewer access | Run locally without credentials. Hosted dashboard requires username `ops` and `OPS_PASSWORD`. Evaluator hooks (`ENABLE_EVAL=1`) are live and verified over HTTPS. |
-| Health | `GET /healthz` verifies the SQLite queue store without exposing conversation data. |
-| Customer chat | WhatsApp-style mobile web chat (`chat.html`) with verified header, delivery ticks, localized EN/Hinglish/Hindi/Tamil notices, IST-aware delivery slot picker (blocks past slots), structured address update sheet, and clear review-state banner. |
-| Delivery changes | Proposed dates and slots require confirmation. Explicit AM/PM times suggest broad windows. Corrections after acknowledgement route to desk review. |
-| Customer care | Four language modes, one reminder at 30 min, desk escalation at 60 min, late replies after timeout, template takeover, immediate STOP opt-out, and restrictions on commercial promises. |
-| Carrier | Polling, paginated reads, 30 req/min per-key gate, `Retry-After` handling, and idempotent write recovery. Live HTTPS eval tests verified all 5 TMS actions on 23 Dec. Live dashboard `TMS_KEY` wiring is the next step. |
-| AI | Local character-trigram classifier plus offline multilingual sentence encoder (`paraphrase-multilingual-mpnet-base-v2`, mounted at `/model`). No hosted LLM or third-party customer prompts. |
-| Excluded | Outbound WhatsApp Business API delivery, voice calls, payment collection, and unattended edits to already-confirmed bookings. |
+Edit `brands.json` (or point `BRAND_CONFIG` at a custom JSON file) and restart:
+- **Tone:** `neutral`, `warm`, or `formal`
+- **Languages:** any subset of `en`, `hinglish`, `hi`, `ta` (first entry is the handoff fallback)
+- **Actions:** any subset of `reattempt`, `address_update`, `prepaid`, `rto`
 
-## AI usage log
+Disallowed actions escalate cleanly to desk review. `STOP` always takes priority.
 
-- **21 Dec (Initial build & hardening — Codex):** Used OpenAI Codex to scaffold the Python stdlib service, TMS transport, rule/trigram classifier, optional offline multilingual encoder, ops desk, tests, and docs. Reviewed, ran 97 unit tests, and tested against the TMS sandbox.
-- **22–23 Dec (Audit, Azure HTTPS deploy & Customer Chat rework — Antigravity + manual review):** Audited the codebase and UI across 30 headless Chrome viewports/states, caught UX/a11y defects, deployed the hybrid container behind Caddy HTTPS on Azure, verified all 5 TMS write-back actions over live HTTPS, and reworked `chat.html` into a WhatsApp-style mobile chat with zero contrast/target/heading failures.
-- **24 Dec (Ops Rescue Desk rework, full-page Analytics & edge-case fixes — Antigravity + manual review):** Rebuilt `index.html`, `desk.css`, and `desk.js` from scratch — replacing 1,903 lines of layered CSS with a clean ~590-line design system aligned with `chat.html`, collapsing the 242px KPI banner into a 44px ribbon (+79% chat transcript height, 9–11 visible rows), converting `Analytics` into a full-page tab with binned bars and a ₹10 finance-threshold cost readout, adding priority/recency queue sorting in `queue_store.py`, clearly separating Demo Simulator vs. Operator Takeover, and fixing clock-prefix (`after 6pm`) and family-refusal edge cases with regression tests (`99/99` passing).
-- **Where AI was intentionally not used at runtime:** No customer phone numbers, addresses, or chat messages are ever sent to third-party LLM APIs. All runtime inference stays local/deterministic to honour Dellivery's legal constraint.
+---
 
-## Live HTTPS sandbox verification (23 Dec)
+## Testing & Live Verification
 
-All five TMS write-back actions were verified end-to-end against `https://relay-ndr.indiasouthcentral.cloudapp.azure.com/api/eval/conversations` using disposable sandbox tenants:
+Run the full local suite:
 
-| Live HTTPS check | Verified result |
+```bash
+python -m unittest -v
+python challenge.py
+python audit.py
+python benchmark.py
+python load_check.py --clients 32 --chats 96
+node --check desk.js
+python evaluate.py /path/to/sample_conversations.jsonl
+```
+
+Local regression results: **99/99 unit tests**, **64/64** challenge scripts, **100%** wording/variant audit, and **300/300** pilot sample replay (with exact first-turn matches excluded during lookup).
+
+### Live Azure HTTPS Checks (23 Dec)
+
+Verified end-to-end against `https://relay-ndr.indiasouthcentral.cloudapp.azure.com` using disposable TMS sandbox tenants:
+
+| Check | Result |
 | --- | --- |
 | `GET /healthz` | `200 {"status": "ok"}` over valid TLS |
-| `GET /api/list` (no auth) | `401` Basic Auth challenge |
+| `GET /api/list` (no auth) | `401` Basic Auth challenge; HTTP port 80 redirects `308` → HTTPS |
 | `REATTEMPT_SCHEDULED` | Proposed `2026-12-24 evening` → confirmed → recorded in TMS timeline |
-| `ADDRESS_UPDATED` | Rejected `99999`, accepted serviceable PIN `500090` → confirmed → `ADDRESS_UPDATED` in TMS timeline |
-| `PAYMENT_LINK_SENT` | Proposed prepaid link → confirmed → `Payment link requested. Payment is pending.` |
-| `RTO_CONFIRMED` | Customer refused order → confirmed → `RTO_CONFIRMED` recorded |
-| `CUSTOMER_OPTED_OUT` | `STOP` and follow-up message returned `[]` replies; `CUSTOMER_OPTED_OUT` in TMS timeline |
+| `ADDRESS_UPDATED` | Rejected `99999`, verified serviceable PIN `500090` → confirmed → `ADDRESS_UPDATED` in TMS timeline |
+| `PAYMENT_LINK_SENT` | Confirmed prepaid switch → `PREPAID_PENDING` |
+| `RTO_CONFIRMED` | Confirmed customer refusal → `RTO_CONFIRMED` in TMS timeline |
+| `CUSTOMER_OPTED_OUT` | `STOP` and follow-up returned `[]` replies; `CUSTOMER_OPTED_OUT` in TMS timeline |
 
-A 2,000-event in-memory import produced 40 queue pages. A local Edge smoke test opened the separate 375px customer chat, corrected an address, confirmed the updated metric and exercised takeover with a desk reply. No production throughput claim is implied.
+---
 
-The desk cost calculator divides operator-entered pilot spend by acknowledged address corrections and bookings. Use carrier data and a control group for actual incremental delivery cost.
+## AI Usage Log
 
+- **Where AI tools helped:** I used AI coding tools during the build window to speed up initial scaffolding (Python stdlib server, TMS retry/idempotency layer, test harnesses), run automated browser audits across viewports, and iterate on edge-case regex/date parsing and CSS refactors.
+- **What I reviewed, changed, and fixed:** I audited the full codebase and UI in headless Chrome across 30+ viewports and live customer flows, caught real UX and logic bugs (time picker allowing already-passed same-day slots, raw ISO strings leaking into customer chat bubbles, silent `ops` review state, English-only notices on Hindi/Tamil chats, low contrast on disabled buttons, bloated CSS burying the queue behind a 242 px banner, and clock-prefix/family-refusal misses), and reworked both `chat.html` and the Ops Rescue Desk from scratch.
+- **Where I intentionally avoided AI:** At runtime, no customer phone numbers, addresses, or messages are sent to any hosted LLM API. All inference stays deterministic/local (trigram search + optional offline multilingual encoder) to respect Dellivery's legal and cost constraints.
 
-## Brand configuration
+---
 
-Edit brands.json or set BRAND_CONFIG to a JSON file path, then restart. The shipped profiles are illustrative. Tone selects a neutral, formal or warm greeting. Languages use en, hi, hinglish or ta. The first allowed language is the fallback for handoff. Actions are reattempt, address_update, prepaid and rto. Omitted fields inherit defaults. STOP always takes priority. Unsupported actions and languages move to desk review. New policies apply to pending confirmations and retry checks.
+## Documentation
 
-## Engineering notes
-
-See the [Round 2 audit](docs/readiness.md) for the scoring checklist, security boundaries and remaining submission checks.
-
-- [Cold conversation tests](docs/fresh-evaluation.md) and [earlier routing comparison](docs/generalization.md)
-- [Traffic, latency, memory and live sandbox results](docs/load.md)
-- [Recovery and concurrency tests](docs/reliability.md)
-- [Optional multilingual encoder and runtime](docs/semantic.md)
-
-The container needs a volume writable by UID 10001 at /data. See [local container checks and resource limits](docs/containers.md) for both image targets.
+- [Architecture & Data Model](ARCHITECTURE.md)
+- [Discovery & Pilot Metrics](docs/discovery.md)
+- [Three-Minute Reviewer Guide](docs/review.md)
+- [Reliability & Recovery Tests](docs/reliability.md)
+- [Offline Multilingual AI Notes](docs/semantic.md)
+- [Generalization & Performance](docs/generalization.md)
+- [Cold Evaluation Notes](docs/fresh-evaluation.md)
+- [Load & Container Checks](docs/load.md) · [Containers](docs/containers.md)

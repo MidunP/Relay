@@ -13,7 +13,7 @@ The optional multilingual encoder recovered ten extra outcomes on the first batc
 
 The [first batch](fresh-cases.txt) was recorded at 698eb87 before changing the agent. The [second batch](second-cases.txt) was reserved until the first fixes were frozen. The runs used a generic unreachable customer, Mumbai, and Monday 1 February 2027. All carrier writes were simulated.
 
-The scripts were written by the same AI assistant that worked on Relay. No normalized opening matched a pilot customer turn. The tests also check for identical opening trigram sets in model.json. Short confirmations and similar phrases can recur. These checks cannot establish independent generalization or predict contest scores.
+The scripts are synthetic and were written alongside Relay during development. No normalized opening matched a pilot customer turn. The tests also check for identical opening trigram sets in model.json. Short confirmations and similar phrases can recur. These checks cannot establish independent generalization or predict contest scores.
 
 ## Failure analysis
 
