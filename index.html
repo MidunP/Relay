@@ -1,50 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Relay · Dellivery NDR</title>
+    <title>Relay · Dispatch Control Desk</title>
     <link rel="stylesheet" href="/desk.css" />
     <script src="/desk.js" defer></script>
   </head>
   <body>
     <div id="notice" role="alert"></div>
 
-    <div class="shell">
-      <aside class="sidebar" aria-label="Navigation and shipments">
-        <div class="sidebarTop">
-          <div class="brandRow">
-            <div class="brand">
-              <span class="brandMark" aria-hidden="true">
-                <svg width="16" height="14" viewBox="0 0 40 32" fill="currentColor">
-                  <path d="M10 2H29C43 2 41 19 30 21L36 30H24L15 15H27C31 15 31 10 28 10H5Z" />
-                  <path d="M5 15H12L17 23L13 30H0L9 15Z" />
-                </svg>
-              </span>
-              <h1>Relay</h1>
-            </div>
-            <div class="topUtils">
-              <button id="mode" class="statusPill" aria-label="Connection details">
-                <i></i><span>Connecting</span>
-              </button>
-              <button
-                id="refresh"
-                class="iconBtn"
-                title="Refresh"
-                aria-label="Refresh queue"
-                data-icon="refresh"
-              ></button>
-              <button
-                id="help"
-                class="iconBtn"
-                title="Guide and shortcuts"
-                aria-label="Guide and shortcuts"
-                data-icon="help"
-              ></button>
-            </div>
+    <div class="app">
+      <header class="topbar" aria-label="Dispatch navigation">
+        <div class="topLeft">
+          <div class="brand">
+            <span class="brandMark" aria-hidden="true">
+              <svg width="16" height="14" viewBox="0 0 40 32" fill="currentColor">
+                <path d="M10 2H29C43 2 41 19 30 21L36 30H24L15 15H27C31 15 31 10 28 10H5Z" />
+                <path d="M5 15H12L17 23L13 30H0L9 15Z" />
+              </svg>
+            </span>
+            <h1>Relay</h1>
           </div>
-
-          <nav class="segmented" role="tablist" aria-label="Workspace">
+          <nav class="modeTabs" role="tablist" aria-label="Workspace">
             <button
               id="deskTab"
               class="selected"
@@ -63,182 +41,265 @@
               Analytics
             </button>
           </nav>
-
-          <div class="searchRow">
-            <label class="searchField">
-              <span data-icon="search"></span>
-              <input
-                type="search"
-                id="query"
-                placeholder="Search AWB, brand"
-                aria-label="Search shipments"
-              />
-              <kbd id="searchHint">⌘K</kbd>
-            </label>
-            <button
-              id="filterbtn"
-              class="iconBtn"
-              data-icon="filter"
-              aria-label="Filter and sort"
-              title="Filter and sort"
-              aria-expanded="false"
-            ></button>
-            <button
-              id="new"
-              class="iconBtn accentBtn"
-              data-icon="plus"
-              aria-label="New demo case"
-              title="New demo case"
-              hidden
-            ></button>
-          </div>
-
-          <div id="filters" class="filterPanel" hidden>
-            <select id="filter" aria-label="Status filter">
-              <option value="">All statuses</option>
-            </select>
-            <select id="sort" aria-label="Sort order">
-              <option value="priority">Priority</option>
-              <option value="recent">Recent</option>
-              <option value="oldest">Oldest</option>
-            </select>
-            <button id="clear" class="textBtn">Reset</button>
-          </div>
-
-          <div class="filterBar">
-            <div class="filterPills">
-              <button id="all" aria-pressed="true">All <span id="count">0</span></button>
-              <button id="reviewQueue" aria-pressed="false">Needs review</button>
-            </div>
-            <span id="sync" class="syncLabel" role="status"></span>
-          </div>
         </div>
 
-        <div id="queue" role="list" aria-label="Shipments"></div>
+        <label class="searchField">
+          <span data-icon="search"></span>
+          <input
+            type="search"
+            id="query"
+            placeholder="Search AWB, brand, city"
+            aria-label="Search shipments"
+          />
+          <kbd id="searchHint">Ctrl K</kbd>
+        </label>
 
-        <div class="paging">
-          <button id="prev" class="iconBtn" data-icon="left" aria-label="Previous page"></button>
-          <span id="pages" class="pageMeta">Page 1 of 1</span>
-          <button id="next" class="iconBtn" data-icon="right" aria-label="Next page"></button>
+        <div class="topRight">
+          <button id="mode" class="statusPill" aria-label="Connection details">
+            <i></i><span>Connecting</span>
+          </button>
+          <button
+            id="new"
+            class="iconBtn accentBtn"
+            data-icon="plus"
+            aria-label="New demo case"
+            title="New demo case"
+            hidden
+          ></button>
+          <button
+            id="refresh"
+            class="iconBtn"
+            title="Refresh queue"
+            aria-label="Refresh queue"
+            data-icon="refresh"
+          ></button>
+          <button
+            id="themeToggle"
+            class="iconBtn"
+            title="Switch color theme"
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            data-icon="moon"
+          ></button>
+          <button
+            id="help"
+            class="iconBtn"
+            title="Desk guide and shortcuts"
+            aria-label="Desk guide and shortcuts"
+            data-icon="help"
+          ></button>
         </div>
-      </aside>
+      </header>
 
-      <main>
-        <section id="deskView" role="tabpanel" aria-labelledby="deskTab">
-          <div id="deskSplit" class="deskSplit">
-            <article hidden aria-label="Conversation">
-              <header class="chatHeader">
-                <button id="back" class="iconBtn" aria-label="Back to shipments" data-icon="left"></button>
-                <div class="chatIdentity">
-                  <div class="titleLine">
-                    <h2 id="title"></h2>
-                    <span id="headerStatus" class="statusInline"></span>
-                  </div>
-                  <p id="reason" class="subtitle"></p>
+      <div class="workspace">
+        <section id="deskView" class="deskGrid" role="tabpanel" aria-labelledby="deskTab">
+          <aside class="queuePane" aria-label="Shipment queue">
+            <div class="queueHead">
+              <div id="buckets" class="bucketStrip" role="group" aria-label="Filter by dispatch bucket">
+                <button type="button" class="bucketBtn" data-bucket="needs" aria-pressed="false">
+                  <span class="bucketLabel">Needs you</span>
+                  <strong class="bucketCount" id="cnt-needs">0</strong>
+                </button>
+                <button type="button" class="bucketBtn" data-bucket="waiting" aria-pressed="false">
+                  <span class="bucketLabel">Waiting</span>
+                  <strong class="bucketCount" id="cnt-waiting">0</strong>
+                </button>
+                <button type="button" class="bucketBtn" data-bucket="in_chat" aria-pressed="false">
+                  <span class="bucketLabel">In chat</span>
+                  <strong class="bucketCount" id="cnt-in_chat">0</strong>
+                </button>
+                <button type="button" class="bucketBtn" data-bucket="rescued" aria-pressed="false">
+                  <span class="bucketLabel">Rescued</span>
+                  <strong class="bucketCount" id="cnt-rescued">0</strong>
+                </button>
+                <button type="button" class="bucketBtn" data-bucket="closed" aria-pressed="false">
+                  <span class="bucketLabel">Closed</span>
+                  <strong class="bucketCount" id="cnt-closed">0</strong>
+                </button>
+              </div>
+
+              <div class="queueControls">
+                <div class="queueMetaLeft">
+                  <span id="queueSummary" class="queueSummary">0 shipments</span>
+                  <button type="button" id="clearFilters" class="textBtn" hidden>Reset</button>
                 </div>
-                <div class="chatActions">
-                  <a
-                    id="link"
-                    class="ghostBtn"
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label="Open customer chat"
-                    title="Open customer chat"
-                    data-icon="external"
-                  >
-                    <span>Customer chat</span>
-                  </a>
-                  <button
-                    id="voiceBtn"
-                    class="ghostBtn"
-                    data-icon="phone"
-                    aria-label="Place outbound voice call"
-                    title="Outbound voice call (IVR fallback)"
-                  >
-                    <span>Voice call</span>
-                  </button>
-                  <button id="take" class="primaryBtn">Take over</button>
-                  <button
-                    id="info"
-                    class="iconBtn"
-                    data-icon="sidebar"
-                    aria-label="Toggle shipment details"
-                    title="Shipment details"
-                    aria-expanded="true"
-                  ></button>
+                <div class="queueMetaRight">
+                  <select id="sort" aria-label="Sort queue">
+                    <option value="priority">Priority · Oldest wait</option>
+                    <option value="recent">Recently updated</option>
+                    <option value="oldest">Oldest opened</option>
+                  </select>
+                  <span id="sync" class="syncLabel" role="status"></span>
+                </div>
+              </div>
+            </div>
+
+            <div id="queue" role="listbox" aria-label="Shipments"></div>
+
+            <div class="paging">
+              <button id="prev" class="iconBtn" data-icon="left" aria-label="Previous page"></button>
+              <span id="pages" class="pageMeta">Page 1 of 1</span>
+              <button id="next" class="iconBtn" data-icon="right" aria-label="Next page"></button>
+            </div>
+          </aside>
+
+          <main class="workPane" id="workPane">
+            <article id="chatArticle" hidden aria-label="Shipment conversation">
+              <header class="shipmentHeader">
+                <div class="workCol headerInner">
+                  <div class="headerLeft">
+                    <button
+                      id="back"
+                      class="iconBtn"
+                      aria-label="Back to queue"
+                      data-icon="left"
+                    ></button>
+                    <div class="headerIdentity">
+                      <div class="titleLine">
+                        <h2 id="title"></h2>
+                        <span id="headerStatus" class="statusPillSmall"></span>
+                      </div>
+                      <p id="subtitle" class="subtitle"></p>
+                    </div>
+                  </div>
+
+                  <div class="headerActions">
+                    <a
+                      id="headerChatBtn"
+                      class="ghostBtn"
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Open customer chat"
+                      data-icon="external"
+                    >
+                      <span>Customer chat</span>
+                    </a>
+                    <button
+                      id="headerVoiceBtn"
+                      class="ghostBtn"
+                      data-icon="phone"
+                      aria-label="Place outbound voice call"
+                    >
+                      <span>Voice call</span>
+                    </button>
+                    <button id="headerTakeBtn" class="ghostBtn" aria-label="Take over conversation">
+                      <span>Take over</span>
+                    </button>
+                    <button
+                      id="info"
+                      class="iconBtn"
+                      data-icon="sidebar"
+                      aria-label="Toggle shipment details"
+                      title="Shipment details"
+                      aria-expanded="true"
+                    ></button>
+                  </div>
                 </div>
               </header>
 
-              <div id="rescueTrack" class="rescueTrack" aria-label="Rescue progress"></div>
+              <div class="rescueWrap">
+                <div class="workCol">
+                  <div id="rescueTrack" class="rescueTrack" aria-label="Rescue timeline"></div>
+                </div>
+              </div>
 
-              <div id="feed" role="log" aria-label="Messages"></div>
+              <div id="feed" class="feedScroll" role="log" aria-label="Messages">
+                <div id="feedInner" class="workCol feedInner"></div>
+              </div>
 
-              <div id="bottomBar" class="composerDock">
-                <div class="composerInner">
-                  <div class="roleLine" id="role"></div>
-                  <div id="tools" class="quickChips"></div>
-                  <form id="compose" class="capsuleForm">
-                    <input
-                      id="msg"
-                      placeholder="Message as customer…"
-                      aria-label="Customer simulation reply"
-                      required
-                      maxlength="1500"
-                      autocomplete="off"
-                    />
-                    <button
-                      type="submit"
-                      class="sendCircle"
-                      data-icon="up"
-                      aria-label="Send message"
-                    ></button>
-                  </form>
+              <div id="bottomDock" class="bottomDock">
+                <div class="workCol">
+                  <div id="waitingCard" class="waitingCard" hidden>
+                    <div class="slaStrip" id="slaStrip"></div>
+                    <div class="waitingActions">
+                      <a
+                        id="waitChat"
+                        class="ghostBtn"
+                        target="_blank"
+                        rel="noreferrer"
+                        data-icon="external"
+                      >
+                        <span>Customer chat</span>
+                      </a>
+                      <button type="button" id="waitVoice" class="ghostBtn" data-icon="phone">
+                        <span>Voice call</span>
+                      </button>
+                      <button type="button" id="waitTake" class="ghostBtn" data-icon="user">
+                        <span>Take over</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="actionDock" class="actionDock" hidden>
+                    <div class="roleLine" id="role"></div>
+                    <div id="tools" class="quickChips"></div>
+                    <form id="compose" class="composeForm" hidden>
+                      <input
+                        id="msg"
+                        placeholder="Simulate customer message…"
+                        aria-label="Customer simulation reply"
+                        required
+                        maxlength="1500"
+                        autocomplete="off"
+                      />
+                      <button
+                        type="submit"
+                        class="sendBtn"
+                        data-icon="up"
+                        aria-label="Send message"
+                      ></button>
+                    </form>
+                  </div>
                 </div>
               </div>
             </article>
 
-            <aside class="inspector" hidden aria-label="Shipment details">
-              <div class="inspectorHead">
-                <h2>Details</h2>
-                <button
-                  id="closeInfo"
-                  class="iconBtn"
-                  aria-label="Close details"
-                  data-icon="x"
-                ></button>
-              </div>
-
-              <div class="inspectorBody">
-                <div class="insetGroup">
-                  <div class="waybillHeader">
-                    <div>
-                      <span class="caption">Waybill</span>
-                      <button id="waybill" class="waybillBtn" title="Copy waybill"></button>
-                    </div>
-                    <span id="slaBadge" class="caption"></span>
-                  </div>
-                  <div id="facts" class="insetList"></div>
-                </div>
-
-                <div id="policyCard" class="insetGroup"></div>
-
-                <div class="insetGroup">
-                  <h3 class="groupTitle">Activity</h3>
-                  <div id="history" class="timeline"></div>
-                </div>
-              </div>
-            </aside>
-
             <div id="empty" class="emptyState" hidden>
               <div class="emptyMark" data-icon="package"></div>
               <h2>No matching shipments</h2>
-              <p>Try another AWB, brand, or clear your current filter.</p>
+              <p>Try another AWB, brand, city, or clear your active filter.</p>
               <button id="reset" class="ghostBtn">Clear filters</button>
             </div>
-          </div>
+          </main>
+
+          <aside id="detailsPane" class="detailsPane" hidden aria-label="Shipment details">
+            <div class="detailsHead">
+              <h2>Details</h2>
+              <button
+                id="closeInfo"
+                class="iconBtn"
+                aria-label="Close details"
+                data-icon="x"
+              ></button>
+            </div>
+
+            <div class="detailsBody">
+              <div class="detailCard">
+                <div class="waybillRow">
+                  <div>
+                    <span class="caption">Waybill</span>
+                    <button id="waybill" class="waybillBtn" title="Copy waybill"></button>
+                  </div>
+                  <span id="attemptChip" class="monoTag"></span>
+                </div>
+                <dl id="detailFacts" class="detailFacts"></dl>
+              </div>
+
+              <div class="detailCard">
+                <h3 class="cardTitle">Brand rules</h3>
+                <div id="policyChips" class="chipGroup"></div>
+                <p id="aiNote" class="aiNote" hidden></p>
+              </div>
+
+              <div class="detailCard">
+                <h3 class="cardTitle">Activity</h3>
+                <div id="history" class="timeline"></div>
+              </div>
+            </div>
+          </aside>
         </section>
 
-        <section id="analyticsView" role="tabpanel" aria-labelledby="analyticsTab" hidden>
+        <section id="analyticsView" class="analyticsView" role="tabpanel" aria-labelledby="analyticsTab" hidden>
           <div class="analyticsCanvas">
             <div class="analyticsHeader">
               <div>
@@ -248,23 +309,23 @@
               <button id="backToDesk" class="ghostBtn" data-icon="left">Back to Desk</button>
             </div>
 
-            <div id="metrics" class="bentoGrid" aria-label="Pilot metrics"></div>
+            <div id="metrics" class="metricGrid" aria-label="Pilot metrics"></div>
 
-            <div class="bentoCard" aria-label="Rescue funnel">
-              <div class="bentoHead">
+            <div class="card" aria-label="Rescue funnel">
+              <div class="cardHead">
                 <div>
                   <h3>Rescue funnel</h3>
                   <p class="caption">
-                    Exact totals matching the metric cards above · Replied &amp; pre-write steps
-                    omitted (not exposed by /api/list)
+                    Exact totals matching the metric cards · Replied &amp; pre-write steps omitted
+                    (not exposed by /api/list)
                   </p>
                 </div>
               </div>
               <ol id="funnel" class="funnelList"></ol>
             </div>
 
-            <div class="bentoCard">
-              <div class="bentoHead">
+            <div class="card">
+              <div class="cardHead">
                 <div>
                   <h3 id="chartTitle">Provisional rescue rate</h3>
                   <p id="chartReading" class="caption">Hover or focus any interval · IST</p>
@@ -276,18 +337,18 @@
             </div>
 
             <div class="twoCol">
-              <div class="bentoCard">
+              <div class="card">
                 <h3>Status breakdown</h3>
                 <div id="statusBreakdown" class="breakdownList"></div>
               </div>
-              <div class="bentoCard">
+              <div class="card">
                 <h3>Failure reasons</h3>
                 <div id="reasonBreakdown" class="breakdownList"></div>
               </div>
             </div>
 
-            <div class="bentoCard">
-              <div class="bentoHead">
+            <div class="card">
+              <div class="cardHead">
                 <div>
                   <h3>Cost per provisional rescue</h3>
                   <p class="caption">Finance guardrail: stay below ₹10.00 per rescued shipment</p>
@@ -305,15 +366,14 @@
                 <p>
                   Contacted counts opening messages sent. Resolved includes acknowledged bookings,
                   address corrections, and returns. Provisional rescue rate counts only confirmed
-                  bookings and address changes divided by contacts; final carrier delivery scans
-                  verify true lift. Median resolution measures opening to TMS acknowledgement.
+                  bookings and address changes divided by contacts; carrier scans confirm final lift.
                 </p>
                 <div id="bucketTableWrap"></div>
               </details>
             </div>
           </div>
         </section>
-      </main>
+      </div>
     </div>
 
     <dialog id="dialog">
@@ -322,7 +382,7 @@
           <h2>New demo case</h2>
           <button type="button" id="cancel" class="iconBtn" data-icon="x" aria-label="Close"></button>
         </div>
-        <p class="dialogSub">Open a simulated shipment with instant local TMS write-backs.</p>
+        <p class="dialogSub">Open a synthetic shipment with instant local TMS write-backs.</p>
         <label class="fieldLabel">
           <span>Scenario</span>
           <select id="scenario">
@@ -342,37 +402,32 @@
 
     <dialog id="guide">
       <div class="dialogHead">
-        <h2>Relay Desk</h2>
-        <button class="iconBtn dismiss" data-icon="x" aria-label="Close guide"></button>
+        <h2>Relay Dispatch Guide</h2>
+        <button type="button" class="iconBtn dismiss" data-icon="x" aria-label="Close guide"></button>
       </div>
       <p id="environment" class="dialogSub"></p>
       <div class="guideList">
         <div>
-          <h3>Customer chat</h3>
+          <h3>Dispatch triage</h3>
           <p>
-            Click <strong>Customer chat</strong> in the conversation header to open the private
-            customer link in a separate tab.
+            Click any global bucket above the queue (<strong>Needs you</strong>,
+            <strong>Waiting</strong>, <strong>In chat</strong>, <strong>Rescued</strong>,
+            <strong>Closed</strong>) to filter across all shipments.
           </p>
         </div>
         <div>
-          <h3>Outbound voice call</h3>
+          <h3>Voice IVR fallback</h3>
           <p>
-            Click <strong>Voice call</strong> for non-responders to trigger the localized IVR call
-            (Twilio TwiML or interactive browser simulator) and write keypad outcomes to the TMS.
+            Use <strong>Voice call</strong> for non-responders to trigger localized TwiML IVR
+            prompts and test keypad outcomes that write directly to the TMS.
           </p>
         </div>
         <div>
-          <h3>Take over</h3>
+          <h3>Keyboard shortcuts</h3>
           <p>
-            Pause automation on any active or escalated shipment to send brand-approved operator
-            replies. Customer STOP always opts out immediately.
-          </p>
-        </div>
-        <div>
-          <h3>Shortcuts</h3>
-          <p>
-            Press <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> or <kbd>/</kbd> to search, <kbd>↑</kbd> /
-            <kbd>↓</kbd> to step through shipments, and <kbd>Esc</kbd> to close panels.
+            <kbd>↑</kbd> / <kbd>↓</kbd> move through queue rows, <kbd>Enter</kbd> opens the focused
+            shipment, <kbd>Ctrl+K</kbd> / <kbd>⌘K</kbd> or <kbd>/</kbd> searches, and <kbd>Esc</kbd>
+            closes open panels or dialogs.
           </p>
         </div>
       </div>
@@ -384,7 +439,12 @@
           <h2>Outbound voice call</h2>
           <span id="voiceMode" class="voiceBadge">Simulated IVR</span>
         </div>
-        <button type="button" class="iconBtn dismiss" data-icon="x" aria-label="Close voice dialog"></button>
+        <button
+          type="button"
+          class="iconBtn dismiss"
+          data-icon="x"
+          aria-label="Close voice dialog"
+        ></button>
       </div>
       <p id="voiceMeta" class="dialogSub"></p>
       <div class="voiceScriptCard">
