@@ -3,28 +3,46 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Relay · Delivery operations</title>
+    <title>Relay · Dellivery NDR Rescue Desk</title>
     <link rel="stylesheet" href="/desk.css" />
     <script src="/desk.js" defer></script>
   </head>
   <body>
     <header>
-      <div class="logo">
+      <div class="brand">
         <svg
           class="symbol"
-          width="34"
-          height="30"
+          width="28"
+          height="24"
           viewBox="0 0 40 32"
           fill="currentColor"
           aria-hidden="true"
         >
           <path d="M10 2H29C43 2 41 19 30 21L36 30H24L15 15H27C31 15 31 10 28 10H5Z" />
-          <path d="M5 15H12L17 23L13 30H0L9 15Z" /></svg
-        >Relay
+          <path d="M5 15H12L17 23L13 30H0L9 15Z" />
+        </svg>
+        <h1>Relay</h1>
       </div>
-      <nav>
-        <button class="selected" id="deskTab" data-icon="inbox">Rescue desk</button
-        ><button id="analytics" data-icon="stats">Analytics</button>
+      <nav role="tablist" aria-label="Workspace views">
+        <button
+          id="deskTab"
+          class="selected"
+          role="tab"
+          aria-selected="true"
+          aria-controls="deskView"
+          data-icon="inbox"
+        >
+          Rescue desk
+        </button>
+        <button
+          id="analyticsTab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="analyticsView"
+          data-icon="stats"
+        >
+          Analytics
+        </button>
       </nav>
       <div class="right">
         <button id="mode" aria-label="Connection details"><i></i><span>Connecting</span></button>
@@ -36,211 +54,239 @@
           aria-label="Help and shortcuts"
           title="Help and shortcuts"
           data-icon="help"
-        ></button
-        ><span class="avatar">OP</span>
+        ></button>
+        <span class="avatar" aria-hidden="true">OP</span>
       </div>
     </header>
+
     <main>
       <div id="notice" role="alert"></div>
-      <section class="overview" aria-label="Recovery performance">
-        <div class="line overviewHead">
-          <h1>Delivery overview</h1>
-          <small id="range"></small
-          ><button
-            id="collapse"
-            aria-label="Toggle performance overview"
-            aria-controls="performance"
-            aria-expanded="true"
-            data-icon="caret"
-          ></button>
+
+      <section id="deskView" role="tabpanel" aria-labelledby="deskTab">
+        <div class="kpiStrip" aria-label="Live rescue metrics">
+          <div id="stripMetrics" class="stripItems"></div>
+          <button id="openAnalytics" class="stripAction" data-icon="trend">
+            <span>Full analytics</span>
+          </button>
         </div>
-        <div id="performance">
-          <div id="kpis"></div>
-          <div id="plot"></div>
+
+        <div id="layout">
+          <aside aria-label="Shipment queue">
+            <div class="asideHead">
+              <div class="line">
+                <h2>Shipments</h2>
+                <span id="count" class="countBadge">0</span>
+                <button id="new" class="primary" data-icon="plus" hidden>New case</button>
+              </div>
+              <div class="controls">
+                <label class="search">
+                  <span data-icon="search"></span>
+                  <input
+                    type="search"
+                    id="query"
+                    placeholder="Search AWB or brand"
+                    aria-label="Search shipments"
+                  />
+                  <kbd>/</kbd>
+                </label>
+                <button
+                  id="filterbtn"
+                  data-icon="filter"
+                  aria-label="Filter and sort"
+                  title="Filter and sort"
+                  aria-expanded="false"
+                ></button>
+              </div>
+              <div id="filters" class="filterPanel" hidden>
+                <select id="filter" aria-label="Status filter">
+                  <option value="">All statuses</option>
+                </select>
+                <select id="sort" aria-label="Sort order">
+                  <option value="priority">Sort: Priority</option>
+                  <option value="recent">Sort: Most recent</option>
+                  <option value="oldest">Sort: Oldest first</option>
+                </select>
+                <button id="clear" class="outline">Reset</button>
+              </div>
+            </div>
+
+            <div class="queueTabs">
+              <button id="all" aria-pressed="true">All</button>
+              <button id="reviewQueue" aria-pressed="false">Needs review</button>
+            </div>
+
+            <div id="queue" role="list"></div>
+
+            <div class="paging">
+              <button id="prev" data-icon="left" aria-label="Previous page"></button>
+              <small id="pages">Page 1 of 1</small>
+              <button id="next" data-icon="right" aria-label="Next page"></button>
+            </div>
+          </aside>
+
+          <article hidden aria-label="Active conversation">
+            <div class="chathead">
+              <button id="back" aria-label="Back to queue" data-icon="left"></button>
+              <div class="chatTitle">
+                <h2 id="title"></h2>
+                <small id="reason"></small>
+              </div>
+              <div class="chatActions">
+                <button id="info" data-icon="info" aria-label="Shipment details"></button>
+                <a
+                  id="link"
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open customer chat"
+                  title="Open customer chat"
+                  data-icon="external"
+                >
+                  <span>Customer chat</span>
+                </a>
+                <button id="take" class="primary">Take over</button>
+              </div>
+            </div>
+
+            <div id="feed" role="log" aria-label="Conversation transcript"></div>
+
+            <div id="bottomBar" class="bottom">
+              <div class="roleBar" id="role"></div>
+              <div id="tools"></div>
+              <form id="compose" class="composeRow">
+                <input
+                  id="msg"
+                  placeholder="Type a simulated customer reply…"
+                  aria-label="Customer simulation reply"
+                  required
+                  maxlength="1500"
+                  autocomplete="off"
+                />
+                <button class="primary sendBtn" data-icon="send" aria-label="Send reply"></button>
+              </form>
+            </div>
+          </article>
+
+          <div class="evidence" hidden aria-label="Shipment details and timeline">
+            <div class="panelSection">
+              <div class="line panelTitle">
+                <h2>Shipment details</h2>
+                <button id="closeInfo" aria-label="Close details" data-icon="x"></button>
+              </div>
+
+              <div class="waybillCard">
+                <div class="waybillTop">
+                  <span class="eyebrow">WAYBILL</span>
+                  <span id="slaBadge" class="slaBadge"></span>
+                </div>
+                <button id="waybill" title="Copy waybill"></button>
+                <div id="carrier" class="carrierMeta"></div>
+              </div>
+
+              <div id="facts"></div>
+            </div>
+
+            <div class="panelSection activitySection">
+              <h2>Activity timeline</h2>
+              <div id="history"></div>
+            </div>
+          </div>
+
+          <div hidden id="empty">
+            <div class="emptyIcon" data-icon="package"></div>
+            <h2>No matching shipments</h2>
+            <p>Try a different AWB, brand, or shipment status filter.</p>
+            <button id="reset" class="outline">Clear filters</button>
+          </div>
         </div>
       </section>
-      <div id="layout">
-        <aside>
-          <div class="pad">
-            <div class="line">
-              <h2>Shipments</h2>
-              <span id="count"></span><button id="new" data-icon="plus" hidden>New case</button>
+
+      <section id="analyticsView" role="tabpanel" aria-labelledby="analyticsTab" hidden>
+        <div class="analyticsInner">
+          <div class="analyticsHeader">
+            <div>
+              <h2>Rescue analytics</h2>
+              <p id="period"></p>
             </div>
-            <div class="controls">
-              <label class="search"
-                ><span data-icon="search"></span
-                ><input
-                  type="search"
-                  id="query"
-                  placeholder="Search AWB or brand"
-                  aria-label="Search shipments"
-                /><kbd>/</kbd></label
-              >
-              <button
-                id="filterbtn"
-                data-icon="filter"
-                aria-label="Filter by status"
-                title="Filter by status"
-                aria-expanded="false"
-              ></button>
-              <div id="filters" hidden>
-                <select id="filter" aria-label="Status">
-                  <option value="">All statuses</option></select
-                ><button id="clear">Reset</button>
-              </div>
-            </div>
+            <button id="backToDesk" class="outline" data-icon="left">Back to rescue desk</button>
           </div>
-          <div class="tabs">
-            <button id="all" aria-pressed="true">All shipments</button
-            ><button id="reviewQueue">Needs review</button>
-          </div>
-          <div id="queue"></div>
-          <div class="line paging">
-            <button id="prev" data-icon="left" aria-label="Previous page"></button
-            ><small id="pages"></small
-            ><button id="next" data-icon="right" aria-label="Next page"></button>
-          </div>
-        </aside>
-        <article hidden>
-          <div class="pad chathead">
-            <button id="back" aria-label="Back to queue" data-icon="left"></button>
-            <div class="chatTitle">
-              <h2 id="title"></h2>
-              <small id="reason"></small>
-            </div>
-            <button id="info" data-icon="info" aria-label="Shipment details"></button>
-            <a
-              id="link"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open customer chat"
-              title="Open customer chat"
-              data-icon="external"
-              ><span>Customer chat</span></a
-            >
-            <button id="take">Take over</button>
-          </div>
-          <div id="feed" role="log" aria-label="Conversation"></div>
-          <div class="pad bottom">
-            <div class="line" id="role"></div>
-            <div id="tools"></div>
-            <form id="compose" class="line">
-              <input
-                id="msg"
-                placeholder="Type a customer reply…"
-                aria-label="Customer simulation"
-                required
-                maxlength="1500"
-                autocomplete="off"
-              /><button class="primary" data-icon="send" aria-label="Send reply"></button>
-            </form>
-          </div>
-        </article>
-        <div class="evidence" hidden>
-          <div class="pad">
-            <div class="line">
-              <h2>Shipment details</h2>
-              <button id="closeInfo" aria-label="Close details" data-icon="x"></button>
-            </div>
-            <div class="labelCard">
-              <svg class="parcel" viewBox="0 0 130 120" aria-hidden="true">
-                <path fill="#000" opacity=".07" d="M0 85 56 66 126 87 66 115Z" />
-                <path fill="#d6af80" d="M14 32 66 53V111L14 86Z" />
-                <path fill="#b58557" d="M66 53 116 32V87L66 111Z" />
-                <path fill="#eaceaa" d="M14 32 66 10 116 32 66 55Z" />
-                <path fill="#f9e9cd" d="M34 23 46 18 97 40 85 46Z" />
-                <path fill="#dcb68a" d="M85 46 97 40V59L94 58 92 62 89 61 85 65Z" />
-                <path
-                  d="M39 20 91 43M14 33 66 56 116 33M66 56V110"
-                  stroke="#754f29"
-                  stroke-opacity=".35"
-                  fill="none"
-                />
-                <g transform="matrix(.9 .41 0 1 20 45)">
-                  <rect width="34" height="28" rx="1" fill="#ffffff" />
-                  <path d="M4 4h15M4 7h10M23 5h7M4 11h25" stroke="#645647" stroke-width="1.5" />
-                  <path d="M5 15v9m3-9v9m6-9v9m6-9v9m6-9v9m4-9v9" stroke="#34302a" stroke-width="1.5" />
-                  <path d="M11 15v9m12-9v9" stroke="#34302a" stroke-width="3" />
-                </g>
-                <g transform="matrix(.9 -.44 0 1 91 72)">
-                  <rect width="21" height="17" fill="#f4dfba" />
-                  <path
-                    d="M4 14h13M7 12V4L4 7m3-3 3 3m4 5V4l-3 3m3-3 3 3"
-                    stroke="#624427"
-                    stroke-width="1.5"
-                    fill="none"
-                  />
-                </g>
-              </svg>
+
+          <div id="metrics" class="kpiGrid" aria-label="Pilot metrics"></div>
+
+          <div class="analyticsCard">
+            <div class="chartHeader">
               <div>
-                <small>WAYBILL</small><button id="waybill" title="Copy waybill"></button
-                ><span id="carrier"></span>
+                <h3 id="chartTitle">Provisional rescue rate</h3>
+                <small id="chartReading">Hover or use arrow keys on buckets · IST</small>
               </div>
+              <div id="metricPills" class="pillGroup" role="group" aria-label="Select chart metric"></div>
             </div>
-            <div id="facts"></div>
+            <div id="barChart" class="barChart"></div>
+            <div id="chartTicks" class="chartTicks"></div>
           </div>
-          <div class="pad activity">
-            <h2>Activity timeline</h2>
-            <div id="history"></div>
+
+          <div class="analyticsGrid">
+            <div class="analyticsCard">
+              <h3>By status</h3>
+              <div id="statusBreakdown"></div>
+            </div>
+            <div class="analyticsCard">
+              <h3>By failure reason</h3>
+              <div id="reasonBreakdown"></div>
+            </div>
+          </div>
+
+          <div class="analyticsCard costCard">
+            <div class="costHeader">
+              <div>
+                <h3>Cost per provisional rescue</h3>
+                <small>Finance target: stay under ₹10.00 per rescued shipment.</small>
+              </div>
+              <div id="costBadge" class="costReadout">—</div>
+            </div>
+            <div class="calculator">
+              <label>
+                <span>Total pilot spend (₹)</span>
+                <input type="number" id="spend" min="0" step="0.01" placeholder="e.g. 250" />
+              </label>
+            </div>
+            <details class="methodNotes">
+              <summary>Metric definitions and data table</summary>
+              <p>
+                Contacted counts opening messages sent. Resolved includes acknowledged bookings,
+                address changes, and returns. Provisional rescue rate counts only confirmed
+                bookings and address corrections divided by contacts; final delivery scans must
+                verify real lift. Median resolution runs from opening message to TMS
+                acknowledgement.
+              </p>
+              <div id="bucketTableWrap"></div>
+            </details>
           </div>
         </div>
-        <div hidden id="empty">
-          <div data-icon="package"></div>
-          <h2>No matching conversations</h2>
-          <p>Try a different AWB, brand or shipment status.</p>
-          <button id="reset" class="outline">Clear filters</button>
-        </div>
-      </div>
+      </section>
     </main>
+
     <dialog id="dialog">
       <form id="create">
-        <h2>New case</h2>
-        <p>Open a fresh shipment with simulated TMS updates.</p>
-        <label
-          >Delivery scenario<select id="scenario">
+        <h2>New demo case</h2>
+        <p>Create a synthetic shipment with simulated TMS write-backs.</p>
+        <label class="fieldLabel">
+          Delivery scenario
+          <select id="scenario">
             <option value="missed">Missed delivery · English</option>
             <option value="address">Address issue · Hindi</option>
             <option value="payment">Payment link · Tamil</option>
             <option value="return">Refused order · English</option>
             <option value="later">Future delivery · Hinglish</option>
             <option value="policy">Restricted prepaid · Demo Essentials</option>
-          </select></label
-        >
-        <div class="line">
-          <button type="button" id="cancel" class="outline">Cancel</button
-          ><button class="primary">Start conversation</button>
+          </select>
+        </label>
+        <div class="dialogActions">
+          <button type="button" id="cancel" class="outline">Cancel</button>
+          <button class="primary">Start conversation</button>
         </div>
       </form>
     </dialog>
-    <dialog id="report">
-      <div class="line">
-        <h2>Rescue analytics</h2>
-        <button class="dismiss" data-icon="x" aria-label="Close analytics"></button>
-      </div>
-      <section id="metrics" aria-label="Pilot metrics"></section>
-      <p id="period"></p>
-      <div id="breakdown"></div>
-      <h3>Cost per provisional rescue</h3>
-      <div class="calculator">
-        <label
-          >Total pilot spend (₹)<input
-            type="number"
-            id="spend"
-            min="0"
-            step="0.01"
-            placeholder="Enter amount" /></label
-        ><b id="cost"></b>
-      </div>
-      <details>
-        <summary>How the metrics work</summary>
-        <p>
-          Contacted counts opening messages. Resolved includes acknowledged bookings, address changes and
-          returns. Rescue rate counts only bookings and address changes divided by contacts. Carrier
-          scans must verify delivery. Median time runs from opening to acknowledgement. Charts group
-          current attempts into 12 equal periods by opening time.
-        </p>
-      </details>
-    </dialog>
+
     <dialog id="guide">
       <div class="line">
         <h2>Desk guide</h2>
@@ -249,15 +295,18 @@
       <p id="environment"></p>
       <h3>Customer view</h3>
       <p>
-        Use the customer chat button beside Take over to open the private chat. Anyone with that link can
-        reply as the customer.
+        Use <strong>Customer chat</strong> beside Take over to open the customer’s WhatsApp-style
+        chat in a separate tab. Keep private links confidential.
       </p>
       <h3>Take over</h3>
-      <p>Pause the agent and send approved replies from the desk. STOP still opts out immediately.</p>
+      <p>
+        Pause automation and send brand-approved operator templates. Customer STOP still opts out
+        immediately.
+      </p>
       <h3>Keyboard shortcuts</h3>
       <p>
-        Press <kbd>/</kbd> to search. Use <kbd>↑</kbd> and <kbd>↓</kbd> on a shipment to move through the
-        queue.
+        Press <kbd>/</kbd> to search shipments. Use <kbd>↑</kbd> and <kbd>↓</kbd> in the queue to
+        move between conversations.
       </p>
     </dialog>
   </body>

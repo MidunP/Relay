@@ -115,7 +115,9 @@ _REJECTED_TIME = re.compile(
 
 # A clock time can suggest a broad slot, never an exact courier appointment.
 _CLOCK = re.compile(
-    r"(?:(?:can|could) we (?:do|shift it to|move it to) )?"
+    r"(?:(?:can|could) we (?:do|shift it to|move it to) |"
+    r"(?:i'll|i will|i'm|i am) be (?:at )?home |"
+    r"(?:please )?(?:deliver|come|send(?: it)?|try) )?"
     rf"(?P<day>{_RELATIVE_DAY}|{'|'.join(WEEK_NAMES)}) (?:at |after |around )?"
     r"(?P<hour>0?[1-9]|1[0-2])(?::(?P<minute>[0-5]\d))? *(?P<period>[ap]\.?m)\.?"
     r"(?: baje)?(?: ke baad)?(?: please)?\??"

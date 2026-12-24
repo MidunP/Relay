@@ -92,3 +92,30 @@ class Queue(unittest.TestCase):
         )
         db.rollback()
         self.assertEqual(page()["total"], 100)
+
+    def test_priority_and_recency_sorting(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE chats(id PRIMARY KEY,scope,awb,data)")
+        queue_store.setup(db)
+        for cid, state, ts in [
+            ("r1", "resolved", 100),
+            ("w1", "waiting", 200),
+            ("o1", "ops", 150),
+            ("h1", "human", 300),
+        ]:
+            rec = dict(
+                id=cid,
+                scope="t",
+                awb=cid.upper(),
+                brand="Brand",
+                state=state,
+                events=[[ts, "agent", "hi"]],
+            )
+            queue_store.update(db, rec)
+        prio = [x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority")["items"]]
+        self.assertEqual(prio, ["o1", "h1", "w1", "r1"])
+        recent = [x["id"] for x in queue_store.page(db, "t", "", "", 1, "recent")["items"]]
+        self.assertEqual(recent, ["h1", "w1", "o1", "r1"])
+        oldest = [x["id"] for x in queue_store.page(db, "t", "", "", 1, "oldest")["items"]]
+        self.assertEqual(oldest, ["r1", "w1", "o1", "h1"])

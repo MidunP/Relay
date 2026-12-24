@@ -74,6 +74,7 @@ REFUSAL = re.compile(
     r"(?:order|purchase) (?:wasn't|was not) made by me|lautado|lauta do)\b|कैंसिल कर|(?:பொருள்|பார்சல்|ஆர்டர்) தேவையில்லை|"
     r"\breturn kar (?:do|dijiye)\b|"
     r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
+    r"(?:do not|don't|no longer) need (?:it|this|the (?:parcel|order|item))|"
     r"nahi chahiye|nhi chahiye|wapas|vapas|wapis|waapas|order (?:hi )?(?:nahi|nhi) kiya|"
     r"(?:order |parcel |ye )?(?:maine )?(?:nahi|nhi) (?:mangaya|mangwaya)|रद्द|वापस|नहीं चाहिए|ऑर्डर नहीं किया|मंगाया (?:ही )?नहीं|नहीं मंगाया|(?:என்|என்னுடைய) ஆர்டர் இல்லை|ரத்து|வேண்டாம்|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப"
 )

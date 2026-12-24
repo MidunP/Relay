@@ -386,3 +386,14 @@ class CalendarMatrix(unittest.TestCase):
                 c, w = replay([text, "yes"])
                 self.assertEqual(len(w), 1)
                 self.assertEqual(w[0][1]["date"], str(MONDAY + dt.timedelta(days=day)))
+
+    @patch("agent.today", return_value=MONDAY)
+    def test_clock_prefix_and_family_refusal(self, _):
+        c, w = replay(["I'll be home tomorrow after 6pm", "yes"])
+        self.assertEqual(len(w), 1)
+        self.assertEqual(w[0][0], "reattempt")
+        self.assertEqual(w[0][1]["slot"], "evening")
+        self.assertEqual(w[0][1]["date"], str(MONDAY + dt.timedelta(days=1)))
+        c2, w2 = replay(["my brother ordered it, I don't need it", "yes"])
+        self.assertEqual(len(w2), 1)
+        self.assertEqual(w2[0][0], "rto")

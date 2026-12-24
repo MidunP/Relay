@@ -82,7 +82,7 @@ def update(db, c):
     )
 
 
-def page(db, scope, term, state, number):
+def page(db, scope, term, state, number, sort="priority"):
     count, contacts, rescued, resolved = db.execute(
         "SELECT count(*),total(contacted),total(rescued),count(minutes) FROM queue WHERE scope=?",
         (scope,),
@@ -112,8 +112,17 @@ def page(db, scope, term, state, number):
         ).fetchone()[0]
     pages = max(1, (count + PAGE_SIZE - 1) // PAGE_SIZE)
     number = min(max(1, number), pages)
+    order = {
+        "oldest": "rowid ASC",
+        "recent": "json_extract(summary,'$.updated') DESC, rowid DESC",
+    }.get(
+        sort,
+        "CASE state WHEN 'ops' THEN 0 WHEN 'review' THEN 0 WHEN 'human' THEN 1 "
+        "WHEN 'active' THEN 2 WHEN 'waiting' THEN 3 WHEN 'payment_pending' THEN 4 "
+        "ELSE 5 END ASC, json_extract(summary,'$.updated') DESC, rowid ASC",
+    )
     result = db.execute(
-        "SELECT summary FROM queue WHERE " + where + " ORDER BY rowid LIMIT ? OFFSET ?",
+        "SELECT summary FROM queue WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
         [*params, PAGE_SIZE, (number - 1) * PAGE_SIZE],
     )
     return dict(

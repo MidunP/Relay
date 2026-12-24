@@ -417,9 +417,10 @@ def desk(query):
     args = url.parse_qs(query)
     term = args.get("q", [""])[0].casefold()
     state = args.get("state", [""])[0]
+    sort = args.get("sort", ["priority"])[0]
     with lock:
         result = queue_store.page(
-            db, scope(key), term, state, int(args.get("page", ["1"])[0])
+            db, scope(key), term, state, int(args.get("page", ["1"])[0]), sort
         )
         result["analytics"] = dashboard_stats(scope(key))
     return dict(
@@ -444,6 +445,7 @@ def view_revision(c):
 def detail_view(c):
     info = public(c)
     info.update(
+        city=c.get("city"),
         revision=view_revision(c),
         inference=c.get("inference"),
         incident=c.get("incident"),
