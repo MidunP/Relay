@@ -22,14 +22,17 @@ import attempts
 import queue_store
 import semantic
 import signals
+import voice
 from agent import IntentIndex, acknowledge, log, say, start, tick, today, turn
 from policies import allowed, policy
-from tms import open_events, request
+from tms import open_events, register_webhook, request
 
 model = IntentIndex(json.loads(Path("model.json").read_text()), router=semantic.load())
 key = os.getenv("TMS_KEY", "")
 password = os.getenv("OPS_PASSWORD", "")
 enabled = os.getenv("ENABLE_EVAL") == "1"
+webhook_secret = os.getenv("WEBHOOK_SECRET", "")
+public_url = os.getenv("PUBLIC_URL", "").rstrip("/")
 db = sqlite3.connect(os.getenv("DB", "relay.db"), check_same_thread=False)
 atexit.register(db.close)
 # Keep committed retry records durable while avoiding a journal file per turn.
@@ -336,6 +339,76 @@ def recovery_worker():
             recover(cid)
 
 
+def register_live_webhook():
+    if not (key and public_url):
+        return
+    target = public_url + "/api/webhooks/tms"
+    if webhook_secret:
+        target += "?token=" + url.quote(webhook_secret, safe="")
+    try:
+        register_webhook(key, target)
+    except Exception as failure:
+        print(
+            f"[relay] webhook registration skipped ({type(failure).__name__}); polling active",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
+def normalize_webhook_event(body):
+    """Accept raw NDR objects or {event/type, data} envelopes and validate core fields."""
+    event_name = body.get("event") or body.get("type")
+    if event_name is not None:
+        if not isinstance(event_name, str):
+            raise ValueError("Invalid webhook event name")
+        if event_name != "ndr.created":
+            return None
+    raw = body.get("data") if isinstance(body.get("data"), dict) else body.get("ndr") if isinstance(body.get("ndr"), dict) else body
+    if not isinstance(raw, dict):
+        raise ValueError("Missing NDR event object")
+    awb = raw.get("awb")
+    brand = raw.get("brand")
+    reason = raw.get("reason_code")
+    address = raw.get("address")
+    city = address.get("city") if isinstance(address, dict) else None
+    if (
+        not isinstance(awb, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", awb)
+        or not isinstance(brand, str)
+        or not 1 <= len(brand.strip()) <= 128
+        or not isinstance(reason, str)
+        or not 1 <= len(reason.strip()) <= 64
+        or not isinstance(city, str)
+        or not 1 <= len(city.strip()) <= 128
+    ):
+        raise ValueError("Incomplete NDR webhook payload")
+    event = dict(raw)
+    event["customer"] = dict(raw["customer"]) if isinstance(raw.get("customer"), dict) else {}
+    return event
+
+
+def webhook_authorized(headers, query):
+    if webhook_secret:
+        token = url.parse_qs(query).get("token", [""])[0]
+        supplied = headers.get("X-Webhook-Secret", "")
+        bearer = headers.get("Authorization", "")
+        return any(
+            hmac.compare_digest(candidate, expected)
+            for candidate, expected in (
+                (supplied, webhook_secret),
+                (bearer, "Bearer " + webhook_secret),
+                (token, webhook_secret),
+            )
+            if candidate
+        )
+    if password:
+        return hmac.compare_digest(
+            headers.get("Authorization", ""),
+            "Basic " + base64.b64encode(("ops:" + password).encode()).decode(),
+        )
+    return True
+
+
 def poll():
     while True:
         try:
@@ -356,6 +429,13 @@ def timer():
                 if c["state"] == "waiting":
                     n = len(c["events"])
                     tick(c, time.time() - c["events"][0][0])
+                    if c.get("action") == "no_reply" and not c.get("voice_queued"):
+                        c["voice_queued"] = True
+                        log(
+                            c,
+                            "system",
+                            "Voice fallback queued · ready for outbound IVR call",
+                        )
                     if n != len(c["events"]):
                         save(c)
 
@@ -455,6 +535,9 @@ def detail_view(c):
         chat=c.get("chat_token"),
         retry=bool(c.get("retry")),
         pending=c["pending"][0] if c.get("pending") else None,
+        voice_eligible=c["state"] in ("waiting", "active", "ops", "human"),
+        voice_called=bool(c.get("voice_called")),
+        voice_queued=bool(c.get("voice_queued")),
     )
     return info
 
@@ -633,6 +716,190 @@ class Handler(BaseHTTPRequestHandler):
             ev = path.startswith("/api/eval/")
             if ev and not enabled:
                 return self.send({}, 404)
+            voice_hook = re.fullmatch("/api/voice/(twiml|gather)/([a-f0-9]{32})", path)
+            if voice_hook:
+                vroute, vtoken = voice_hook.groups()
+                records = read(
+                    "json_extract(data, '$.chat_token')=? and scope=?",
+                    (vtoken, scope(key)),
+                )
+                if not records:
+                    return self.send({}, 404)
+                c = records[0]
+                if vroute == "twiml":
+                    if c["state"] == "blocked":
+                        return self.send({}, 404)
+                    gather_path = "/api/voice/gather/" + vtoken
+                    gather_url = (public_url + gather_path) if public_url else gather_path
+                    return self.send(
+                        voice.twiml(c, gather_url).encode(),
+                        html=True,
+                        mime="application/xml",
+                    )
+                if not post:
+                    return self.send({}, 404)
+                if (
+                    self.headers.get("Transfer-Encoding")
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                ):
+                    return self.send({}, 400)
+                size = int(self.headers.get("Content-Length", 0))
+                ctype = self.headers.get_content_type()
+                if not 0 < size <= 8192 or ctype not in (
+                    "application/json",
+                    "application/x-www-form-urlencoded",
+                ):
+                    return self.send({}, 400)
+                raw = self.rfile.read(size)
+                is_form = ctype == "application/x-www-form-urlencoded"
+                if is_form:
+                    form = url.parse_qs(raw.decode("utf-8", "replace"))
+                    digit = form.get("Digits", [""])[0]
+                else:
+                    body = json.loads(raw)
+                    if not isinstance(body, dict):
+                        return self.send({}, 400)
+                    digit = str(body.get("digit", ""))
+                cid = c["id"]
+                with conversation_lock(cid):
+                    with lock:
+                        c = read("id=?", (cid,))[0]
+                        if c.get("chat_token") != vtoken or c["scope"] != scope(key):
+                            return self.send({}, 404)
+                        if c["state"] == "blocked":
+                            spoken = voice.OPT_OUT_SPOKEN.get(
+                                c.get("lang"), voice.OPT_OUT_SPOKEN["en"]
+                            )
+                            if is_form:
+                                return self.send(
+                                    voice.confirmation_twiml(c, spoken).encode(),
+                                    html=True,
+                                    mime="application/xml",
+                                )
+                            return self.send({}, 409)
+                        if c["state"] in (
+                            "resolved",
+                            "closed",
+                            "review",
+                            "payment_pending",
+                        ):
+                            spoken = say(c, "done")
+                            if is_form:
+                                return self.send(
+                                    voice.confirmation_twiml(c, spoken).encode(),
+                                    html=True,
+                                    mime="application/xml",
+                                )
+                            return self.send({}, 409)
+                        turns, label, override_spoken = voice.digit_to_turns(c, digit)
+                        if turns is None:
+                            log(c, "system", "Voice IVR · " + label)
+                            save(c)
+                            if is_form:
+                                return self.send(
+                                    voice.confirmation_twiml(
+                                        c, override_spoken
+                                    ).encode(),
+                                    html=True,
+                                    mime="application/xml",
+                                )
+                            return self.send({"error": label}, 400)
+                        n = len(c["events"])
+                        log(c, "system", f"Voice IVR digit {digit} · {label}")
+                        if (
+                            digit in ("1", "2", "3")
+                            and c["state"] in ("ops", "human")
+                            and not c.get("retry")
+                        ):
+                            c["state"] = "active"
+                            c["pending"] = None
+                        if digit == "0" and c["state"] in ("ops", "human"):
+                            c["state"] = "ops"
+                            c["pending"] = None
+                            log(c, "system", "Customer requested ops callback via voice")
+                            turns = []
+                    for utterance in turns:
+                        try:
+                            turn(c, utterance, model, adapter(c))
+                        except Exception as failure:
+                            if isinstance(failure, HTTPError):
+                                c.pop("retry", None)
+                                log(c, "system", "Rejected by TMS · review required")
+                            else:
+                                log(
+                                    c,
+                                    "system",
+                                    "TMS unavailable · check recovery timeline",
+                                )
+                            if c["state"] != "blocked":
+                                c["state"] = "review"
+                                log(c, "agent", say(c, "ops"))
+                            save(c)
+                            if is_form:
+                                return self.send(
+                                    voice.confirmation_twiml(
+                                        c, say(c, "ops")
+                                    ).encode(),
+                                    html=True,
+                                    mime="application/xml",
+                                )
+                            return self.send(dict(error="Review required"), 503)
+                    save(c)
+                    replies = [
+                        dict(text=e[2]) for e in c["events"][n:] if e[1] == "agent"
+                    ]
+                    spoken = (
+                        override_spoken
+                        or (replies[-1]["text"] if replies else say(c, "ops"))
+                    )
+                    if is_form:
+                        return self.send(
+                            voice.confirmation_twiml(c, spoken).encode(),
+                            html=True,
+                            mime="application/xml",
+                        )
+                    return self.send(
+                        dict(
+                            ok=True,
+                            digit=digit,
+                            label=label,
+                            state=c["state"],
+                            action=c.get("action"),
+                            spoken=spoken,
+                            messages=replies,
+                        )
+                    )
+            webhook = post and path == "/api/webhooks/tms"
+            if webhook:
+                if not webhook_authorized(
+                    self.headers, url.urlsplit(self.path).query
+                ):
+                    return self.send({}, 401)
+                if (
+                    self.headers.get("Transfer-Encoding")
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                ):
+                    return self.send({}, 400)
+                size = int(self.headers.get("Content-Length", 0))
+                if (
+                    not 0 < size <= 8192
+                    or self.headers.get_content_type() != "application/json"
+                ):
+                    return self.send({}, 400)
+                b = json.loads(self.rfile.read(size))
+                if not isinstance(b, dict):
+                    return self.send({}, 400)
+                event = normalize_webhook_event(b)
+                if event is None:
+                    return self.send({"received": True, "ignored": True})
+                c = create(event, key)
+                return self.send(
+                    {
+                        "received": True,
+                        "conversation_id": c["id"],
+                        "state": c["state"],
+                    }
+                )
             chat = re.fullmatch("/chat/([a-f0-9]{32})(/feed|/messages)?", path)
             if chat:
                 cid, route = chat.groups()
@@ -735,7 +1002,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 )
             match = re.fullmatch(
-                "/api/(eval/)?conversations/([a-f0-9]{32})/(messages|takeover|desk)",
+                "/api/(eval/)?conversations/([a-f0-9]{32})/(messages|takeover|desk|voice)",
                 path,
             )
             if not match:
@@ -752,6 +1019,26 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send({}, 403)
                     if chat and chat[1] != c.get("chat_token"):
                         return self.send({}, 404)
+                    if op == "voice":
+                        if c["state"] not in ("waiting", "active", "ops", "human"):
+                            return self.send({}, 409)
+                        phone = b.get("phone")
+                        if phone is not None and not isinstance(phone, str):
+                            return self.send({}, 400)
+                if op == "voice":
+                    result = voice.place_call(c, phone=phone, base_url=public_url)
+                    c["voice_called"] = True
+                    c.pop("voice_queued", None)
+                    log(
+                        c,
+                        "system",
+                        "Outbound voice call placed ("
+                        + ("Twilio" if result["mode"] == "twilio" else "simulated IVR")
+                        + ")",
+                    )
+                    save(c)
+                    return self.send(result)
+                with lock:
                     if not ev and "revision" in b and b["revision"] != view_revision(c):
                         # A second tab changed the proposal. Only opt-out bypasses the check.
                         if not (
@@ -857,6 +1144,7 @@ if __name__ == "__main__":
     secrets[scope(key)] = key
     populated = prepare_tenant(scope(key))
     if key:
+        threading.Thread(target=register_live_webhook, daemon=True).start()
         threading.Thread(target=poll, daemon=True).start()
     elif not populated:
         seed_demo()

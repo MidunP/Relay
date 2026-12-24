@@ -1,22 +1,23 @@
 # Architecture
 
 ```text
-TMS open pages ──► poller ─────────┐
-evaluator + AWB ─► tenant lookup ──┴─► SQLite conversation ◄── timer / recovery
-                                            ▲   │
-customer web chat / desk / evaluator ─► agent.turn() (5 stages)
-                                            │
+TMS webhook + open pages ──► receiver / poller ─┐
+evaluator + AWB ───────────► tenant lookup ─────┴─► SQLite conversation ◄── timer / recovery
+                                                         ▲   │
+customer chat / voice IVR / desk / evaluator ──────► agent.turn() (5 stages)
+                                                         │
                   safety/opt-out → language/policy → confirm → intent → proposal
-                                            │
-                          per-key rate gate → TMS → timeline → desk
+                                                         │
+                                       per-key rate gate → TMS → timeline → desk
 ```
 
 ## Module boundaries
 
 | Module | Responsibility |
 | --- | --- |
-| `server.py` | HTTP boundary, Basic Auth, per-response CSP script nonces, SQLite store, poller, reminder timer, retry recovery worker, sanitized error logs |
-| `tms.py` | Single-process per-key rate gate (`2.05s` spacing for 30 req/min), `Retry-After` + exponential jittered 5xx retries, cursor pagination |
+| `server.py` | HTTP boundary, Basic Auth, per-response CSP script nonces, TMS webhook receiver (`/api/webhooks/tms`), voice IVR routes (`/api/voice/*`), SQLite store, poller, reminder timer, retry recovery worker, sanitized error logs |
+| `tms.py` | Single-process per-key rate gate (`2.05s` spacing for 30 req/min), `Retry-After` + exponential jittered 5xx retries, cursor pagination, webhook registration (`POST /v1/webhooks`) |
+| `voice.py` | Localized 4-language outbound voice IVR fallback for non-responders: policy-filtered DTMF menu, XML-escaped Twilio TwiML generator, Twilio REST dialer, and interactive simulated IVR mode |
 | `agent.py` | Five-stage turn pipeline (`_detect_language`, `_wants_repeat`, `_classify_intent`, `_semantic_fallback`, `_build_proposal`) and `IntentIndex` trigram search |
 | `signals.py` | Input normalization, `STOP` opt-out, human-escalation cues, explicit full-message confirmation, conflict/negation and price-promise guards |
 | `scheduling.py` | IST relative dates (today to +3 days, excluding Sundays), slot windows, clock-to-window mapping, explicit slot corrections |
@@ -45,7 +46,7 @@ customer web chat / desk / evaluator ─► agent.turn() (5 stages)
 
 ## Trade-offs & scaling limits
 
-- **Single-process SQLite lock:** One process owns the DB connection, conversation locks, and per-key rate limiter. Rewriting full JSON rows is simple and atomic at pilot scale (2,000 NDRs; `1.35–5.99 ms` indexed reads), but multi-worker production needs Postgres, transactional event tables, a durable outbox, and shared Redis rate limiting.
+- **Single-process SQLite lock:** One process owns the DB connection, conversation locks, and per-key rate limiter. Rewriting full JSON rows is simple and atomic at pilot scale (2,000 NDRs; `1.31–5.23 ms` indexed reads), but multi-worker production needs Postgres, transactional event tables, a durable outbox, and shared Redis rate limiting.
 - **In-memory evaluator keys:** Tenant keys supplied to `/api/eval/conversations` stay in RAM only (never written to SQLite), so an interrupted eval retry needs another start call after a process restart.
 - **Local inference over hosted LLMs:** Character-trigram search (`22.4 µs` median) + deterministic rules + optional offline encoder avoids sending PII to third-party APIs and keeps compute well under ₹1/rescue, at the cost of narrower handling of highly colloquial unseen phrasing.
 - **Template operator replies & web channel:** Approved desk templates prevent off-policy commercial promises but limit free-form nuance; web capability links need expiry and channel delivery receipts before production WhatsApp rollout.

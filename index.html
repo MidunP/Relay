@@ -148,6 +148,15 @@
                   >
                     <span>Customer chat</span>
                   </a>
+                  <button
+                    id="voiceBtn"
+                    class="ghostBtn"
+                    data-icon="phone"
+                    aria-label="Place outbound voice call"
+                    title="Outbound voice call (IVR fallback)"
+                  >
+                    <span>Voice call</span>
+                  </button>
                   <button id="take" class="primaryBtn">Take over</button>
                   <button
                     id="info"
@@ -346,6 +355,13 @@
           </p>
         </div>
         <div>
+          <h3>Outbound voice call</h3>
+          <p>
+            Click <strong>Voice call</strong> for non-responders to trigger the localized IVR call
+            (Twilio TwiML or interactive browser simulator) and write keypad outcomes to the TMS.
+          </p>
+        </div>
+        <div>
           <h3>Take over</h3>
           <p>
             Pause automation on any active or escalated shipment to send brand-approved operator
@@ -360,6 +376,33 @@
           </p>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="voiceDialog" class="voiceDialog">
+      <div class="dialogHead">
+        <div class="voiceHeadTitle">
+          <h2>Outbound voice call</h2>
+          <span id="voiceMode" class="voiceBadge">Simulated IVR</span>
+        </div>
+        <button type="button" class="iconBtn dismiss" data-icon="x" aria-label="Close voice dialog"></button>
+      </div>
+      <p id="voiceMeta" class="dialogSub"></p>
+      <div class="voiceScriptCard">
+        <div class="voiceScriptHead">
+          <span class="caption">Spoken IVR prompt</span>
+          <button type="button" id="voicePlay" class="textBtn" data-icon="volume">Play audio</button>
+        </div>
+        <p id="voiceScript"></p>
+      </div>
+      <div class="voiceSection">
+        <span class="caption">Simulate customer keypad press (writes to TMS)</span>
+        <div id="voiceKeypad" class="voiceKeypad"></div>
+      </div>
+      <p id="voiceStatus" class="voiceStatus" role="status"></p>
+      <details class="voiceTwiml">
+        <summary>View Twilio TwiML XML</summary>
+        <pre id="voiceXml"></pre>
+      </details>
     </dialog>
   </body>
 </html>

@@ -7,22 +7,23 @@ Run from the repository root with Python 3.11 or later. No API keys are needed f
 1. Run `python server.py`, then open [the desk](http://127.0.0.1:8080). Check the mode pill in the upper-left sidebar (`Demo` or `Live TMS`) and the grouped queue (`Needs you`, `In progress`, `Rescued`, `Closed`) with mini rescue tracks. Press `Cmd/Ctrl+K` or `/` to search, use `+` for a fresh demo AWB, or switch to **Analytics** in the sidebar segmented control to view the Rescue funnel and charts.
 2. Choose **Missed delivery**. Inspect the **Rescue Track** under the conversation header (`Failed › Contacted › Replied › Confirmed › Written to TMS`). Open the customer chat in another tab. Send “tomorrow morning” or “day after tomorrow morning” if tomorrow is Sunday. Check the proposed date, then send “evening”. The proposal should change without a write. Send “yes”. Activity should show one request and one simulated acknowledgement, the final Rescue Track step animates once, and the customer tab shows a localized confirmation card.
 3. Choose **Address issue**. Send “Flat 7, Lake Road, near City Bank, 40001”. The agent should ask for a valid six-digit PIN. Send “400001”, verify the complete address and confirm. In demo mode the PIN check only validates format and a nonzero first digit. Sandbox mode queries the TMS.
-4. Choose **Restricted prepaid** and send “Pay online”. The policy panel excludes prepaid. Expect desk review. Take over, send a template and reply from the separate customer tab. Send STOP there. No further replies should appear.
-5. Run `python -m unittest -v`. For regression scoring, extract the [official pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832543967-dellivery_pack_v1.zip) outside this repository. Run `python evaluate.py /path/to/sample_conversations.jsonl`.
+4. Click **Voice call** on an open or escalated shipment to preview the localized IVR voice prompt (Web Speech API playback + Twilio TwiML XML) and press DTMF keypad option `1` or `9` to watch the Rescue Track and TMS activity timeline update immediately.
+5. Choose **Restricted prepaid** and send “Pay online”. The policy panel excludes prepaid (and hides option `3` from the voice menu). Expect desk review. Take over, send a template and reply from the separate customer tab. Send STOP there. No further replies or voice calls are allowed.
+6. Run `python -m unittest -v`. For regression scoring, extract the [official pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832543967-dellivery_pack_v1.zip) outside this repository. Run `python evaluate.py /path/to/sample_conversations.jsonl`.
 
 ## Evidence by requirement
 
 | Requirement | Where to look | What to verify |
 | --- | --- | --- |
 | M1 Discovery | [Discovery](discovery.md) | Baselines, denominators, proposed holdout and rollout limits |
-| M2 Integration | [Transport](../tms.py), [server](../server.py) | Per-key gate, cursor traversal, Retry-After, stable write key |
+| M2 Integration | [Transport](../tms.py), [server](../server.py) | Per-key gate, cursor traversal, Retry-After, stable write key, `POST /api/webhooks/tms` receiver + polling backstop |
 | M3 Conversation | [Agent](../agent.py), [schedule](../scheduling.py) | Language, proposals, corrections, serviceability, reminder and escalation |
 | M4 Timeline | server adapter, recover and desk Activity | Persist before sending, commit after acknowledgement, replay unchanged payload |
 | M5 Operations | [Desk](../desk.js), [chat](../chat.html) | Search, filters, ownership, templates and provisional metrics |
 | M6 Safety | agent turn and server Handler | STOP precedes takeover and policy checks. No external inference or application request logging |
 | G1 Evaluation | [Replay](../evaluate.py), desk calculator | Per-action and language results, user-supplied spend |
 | G2 Brand settings | [Config](../brands.json), [policy checks](../policies.py) | Tone, language fallback, allowed actions, opt-out exception |
-| Bonus | agent phrases and server adapter | Hindi and Tamil script, sandbox PIN serviceability |
+| Bonus | [Voice IVR](../voice.py), [agent](../agent.py), [server](../server.py) | All 3 bonus features: outbound voice call IVR for non-responders (Twilio TwiML + interactive browser simulator), sandbox PIN serviceability check, and native Hindi/Tamil script replies |
 
 ## What to inspect under failure
 

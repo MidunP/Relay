@@ -92,3 +92,8 @@ def open_events(key, fetch=request):
         result = fetch(key, f"ndr?status=open&per_page=50&page={page}")
         yield from result["data"]
         page = result["next_page"]
+
+
+def register_webhook(key, webhook_url, fetch=request):
+    """Register the ndr.created webhook URL with the TMS (polling stays active as backstop)."""
+    return fetch(key, "webhooks", {"url": webhook_url})

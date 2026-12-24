@@ -12,10 +12,11 @@
 
 ```mermaid
 flowchart LR
-  C[Customer chat] <--> S[Relay server]
+  C[Customer chat / Voice IVR] <--> S[Relay server]
   O[Ops Rescue Desk] <--> S
   S <--> D[(SQLite)]
-  S <--> T[Dellivery TMS]
+  T[Dellivery TMS] -->|webhook + poll| S
+  S -->|idempotent write-back| T
   S --> A[Local intent matching]
 ```
 
@@ -34,7 +35,8 @@ No external packages or API keys are required. On a fresh database, Relay seeds 
 1. Pick an active shipment (e.g. **Wakefit**) and click **Customer chat ↗** to open the private customer view in another tab.
 2. Reply with `kal shaam` or use **Choose delivery slot**, inspect the proposed date, and confirm with `haan` / `Yes`.
 3. Open an **Address issue** shipment (**Plum**) and try **Update delivery address** (unserviceable or malformed PINs are rejected before writing).
-4. Click **Take over** on a `Needs review` case, send an approved reply, test `STOP`, and switch to **Analytics** in the sidebar to check trends and the ₹10 cost guardrail.
+4. Click **Voice call** on any open or non-responder shipment to hear the localized IVR script, inspect the generated Twilio TwiML XML, and test DTMF keypad rescue (writes straight to the TMS timeline).
+5. Click **Take over** on a `Needs review` case, send an approved reply, test `STOP`, and switch to **Analytics** in the sidebar to check trends, the Rescue funnel, and the ₹10 cost guardrail.
 
 **Configuration & access:** See `.env.example` and [docs/deployment.md](docs/deployment.md) for all environment variables, Docker setup, optional encoder installation, and evaluator hooks (`/api/eval/conversations`). Local demo mode needs no password. The hosted desk uses HTTP Basic Auth (`username: ops`; password kept privately in `.env` on the host and shared through the reviewer channel outside Git).
 
@@ -53,12 +55,13 @@ RELAY_ENCODER_PATH=/path/to/local/model python server.py
 | Area | Status | Summary |
 | --- | --- | --- |
 | **Live hosting** | Working | Deployed on Azure behind Caddy HTTPS with persistent `/data` SQLite volume ([live checks](docs/deployment.md#live-https-verification-log)). |
-| **TMS integration** | Working | Cursor pagination, 30 req/min per-key pacing, `Retry-After` backoff, and idempotent write recovery. |
+| **TMS integration** | Working | Real-time `POST /api/webhooks/tms` receiver (auto-registered when `PUBLIC_URL` is set) + 5-min cursor-paginated polling backstop, 30 req/min per-key pacing, `Retry-After` backoff, and idempotent write recovery. |
 | **Customer chat** | Working | Mobile-first web chat (`chat.html`) with system light/dark mode, localized success card, IST past-slot guard, and structured address sheet. |
-| **Ops Rescue Desk** | Working | Activity-driven Rescue Track, 4-group queue with mini-tracks, Analytics funnel & ₹10 cost calculator, `Cmd/Ctrl+K` search, system light/dark mode. |
-| **Multilingual agent** | Working | English, Hinglish, Hindi and Tamil; explicit confirmation before writes; PIN checks; 30m reminder / 60m escalation. |
-| **Safety & policy** | Working | Contact-scoped `STOP`, zero discount/refund promises, per-brand rules (`brands.json`), no third-party AI calls. |
-| **Out of scope** | Excluded | Outbound WhatsApp Business API delivery, voice calls, payment collection, and unattended edits to confirmed bookings. |
+| **Outbound voice IVR** | Working | Localized 4-language Twilio TwiML + interactive browser IVR fallback (`voice.py`) for non-responders, brand-policy aware, writes DTMF outcomes to TMS and respects `STOP`. |
+| **Ops Rescue Desk** | Working | Activity-driven Rescue Track, 4-group queue with mini-tracks, Voice IVR launcher, Analytics funnel & ₹10 cost calculator, `Cmd/Ctrl+K` search, system light/dark mode. |
+| **Multilingual agent** | Working | English, Hinglish, Hindi and Tamil (+ Tanglish resilience); explicit confirmation before writes; PIN serviceability checks; 30m reminder / 60m escalation + voice fallback queue. |
+| **Safety & policy** | Working | Contact-scoped `STOP` (blocks chat + voice), zero discount/refund promises, per-brand rules (`brands.json`), no third-party AI calls. |
+| **Out of scope** | Excluded | Outbound WhatsApp Business API delivery, payment collection, and unattended edits to confirmed bookings. |
 
 ## Testing
 
@@ -73,14 +76,15 @@ python evaluate.py /path/to/sample_conversations.jsonl
 
 | Check | Result | Data |
 | --- | --- | --- |
-| Unit tests | 100/100 | Local suite (`test_*.py`) |
+| Unit tests | 110/110 | Local suite (`test_*.py`, including webhook + voice IVR tests) |
 | Challenge scripts | 64/64 | Self-authored synthetic dialogues across 4 language modes |
+| Cold evaluation | 117/117 | `fresh_eval.py` (`docs/fresh-cases.txt`, `0` unsafe writes) |
 | Pilot replay | 300/300 | Official pilot pack samples, exact first-turn matches excluded (regression coverage only) |
 | Unseen live probes | 4/5 *(pre-fix)* | 5 brand-new adversarial dialogues run live on Azure HTTPS on 24 Dec 2026, not used for tuning |
 
-**Unseen failure caught & fixed (24 Dec 2026):** In the 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal all passed with zero unsafe writes. One noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) missed exact confirmation matching, and the English prompt-injection refusal replied in Hindi on a `hi`-default shipment. Both were fixed locally in `signals.py` and `agent.py` with regression tests (`test_conversations.py`) ready for the next Azure container rebuild. See [docs/deployment.md](docs/deployment.md#24-dec-2026--unseen-adversarial-live-probes-45-passed).
+**Unseen failure caught & fixed (24 Dec 2026):** In the 5 live unseen probes, Hindi refusal (`RTO_CONFIRMED`), Tamil reschedule (`REATTEMPT_SCHEDULED`), conflicting multi-intent, and prompt-injection discount refusal all passed with zero unsafe writes. One noisy Hinglish confirmation (`"yaar kal shaam bhej dena"` → `"haan bhai theek hai"`) missed exact confirmation matching, and the English prompt-injection refusal replied in Hindi on a `hi`-default shipment. Both—along with colloquial Tanglish refusals, UPI phrasing, opt-outs, and alternate slot corrections—were fixed locally in `signals.py`, `scheduling.py`, and `agent.py` with regression tests (`test_conversations.py`). See [docs/deployment.md](docs/deployment.md#24-dec-2026--unseen-adversarial-live-probes-45-passed).
 
-**Local performance (`benchmark.py`):** 22.4 µs median intent lookup, 188 µs median turn, 1.35–5.99 ms across 2,000 indexed SQLite rows.
+**Local performance (`benchmark.py`):** 26.0 µs median intent lookup, 118 µs median start+turn, 1.31–5.23 ms across 2,000 indexed SQLite rows.
 
 ## Limitations
 

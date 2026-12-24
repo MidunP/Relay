@@ -10,9 +10,9 @@ FROM runtime AS encoder
 COPY requirements-semantic.txt ./
 RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 && python -m pip install --no-cache-dir -r requirements-semantic.txt
 ENV RELAY_ENCODER_PATH=/model HF_HUB_OFFLINE=1 HF_HOME=/tmp/hf TOKENIZERS_PARALLELISM=false
-COPY semantic.py attempts.py queue_store.py addressing.py signals.py tms.py policies.py brands.json scheduling.py agent.py server.py model.json desk.css desk.js index.html chat.html ./
+COPY semantic.py attempts.py queue_store.py addressing.py signals.py tms.py policies.py brands.json scheduling.py agent.py voice.py server.py model.json desk.css desk.js index.html chat.html ./
 USER 10001:10001
 
 FROM runtime AS lightweight
-COPY semantic.py attempts.py queue_store.py addressing.py signals.py tms.py policies.py brands.json scheduling.py agent.py server.py model.json desk.css desk.js index.html chat.html ./
+COPY semantic.py attempts.py queue_store.py addressing.py signals.py tms.py policies.py brands.json scheduling.py agent.py voice.py server.py model.json desk.css desk.js index.html chat.html ./
 USER 10001:10001

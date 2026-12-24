@@ -488,3 +488,77 @@ class Channels(unittest.TestCase):
             )
         for private in ("Iris Lane", "400021", c["chat_token"]):
             self.assertNotIn(private, out.getvalue())
+
+    def test_tms_webhook_direct_envelope_secret_and_idempotency(self):
+        sample = {
+            "ndr_id": "NDR-WH-1",
+            "awb": "WH10001",
+            "brand": "Wakefit",
+            "reason_code": "CUSTOMER_NOT_REACHABLE",
+            "attempt_no": 1,
+            "address": {"city": "Bengaluru"},
+            "customer": {"preferred_language": "en"},
+        }
+        with patch("server.webhook_secret", "wh-secret-42"):
+            with self.assertRaises(err.HTTPError) as ex:
+                self.post("/api/webhooks/tms", sample)
+            ex.exception.close()
+            self.assertEqual(ex.exception.code, 401)
+
+            req = u.Request(
+                self.root + "/api/webhooks/tms",
+                json.dumps({"event": "ndr.created", "data": sample}).encode(),
+                {
+                    "Content-Type": "application/json",
+                    "X-Webhook-Secret": "wh-secret-42",
+                },
+            )
+            with u.urlopen(req) as res:
+                first = json.load(res)
+            self.assertTrue(first["received"])
+            self.assertEqual(first["state"], "waiting")
+
+            # Duplicate delivery with ?token= query auth stays idempotent
+            req2 = u.Request(
+                self.root + "/api/webhooks/tms?token=wh-secret-42",
+                json.dumps(sample).encode(),
+                {"Content-Type": "application/json"},
+            )
+            with u.urlopen(req2) as res:
+                second = json.load(res)
+            self.assertEqual(second["conversation_id"], first["conversation_id"])
+
+            # Non-NDR events are acknowledged cleanly as ignored
+            req3 = u.Request(
+                self.root + "/api/webhooks/tms",
+                json.dumps({"event": "shipment.delivered", "data": {}}).encode(),
+                {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer wh-secret-42",
+                },
+            )
+            with u.urlopen(req3) as res:
+                ignored = json.load(res)
+            self.assertTrue(ignored["ignored"])
+
+            # Malformed NDR payload returns 400
+            req4 = u.Request(
+                self.root + "/api/webhooks/tms",
+                json.dumps({"awb": "BAD", "brand": "X"}).encode(),
+                {
+                    "Content-Type": "application/json",
+                    "X-Webhook-Secret": "wh-secret-42",
+                },
+            )
+            with self.assertRaises(err.HTTPError) as ex:
+                u.urlopen(req4)
+            ex.exception.close()
+            self.assertEqual(ex.exception.code, 400)
+
+    def test_register_webhook_posts_url(self):
+        fetch = MagicMock(return_value={"ok": True})
+        out = tms.register_webhook("k", "https://example.test/api/webhooks/tms", fetch)
+        self.assertEqual(out, {"ok": True})
+        fetch.assert_called_once_with(
+            "k", "webhooks", {"url": "https://example.test/api/webhooks/tms"}
+        )

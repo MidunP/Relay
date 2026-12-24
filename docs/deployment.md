@@ -13,6 +13,9 @@ Copy `.env.example` or set variables in your shell / container host before start
 | `ENABLE_EVAL` | `0` | Set to `1` to enable the `/api/eval/*` competition routes |
 | `BRAND_CONFIG` | `brands.json` | Path to per-brand tone, language, and action policy config |
 | `RELAY_ENCODER_PATH` | *(blank)* | Optional local directory for the offline multilingual sentence encoder (`/model` in Docker) |
+| `PUBLIC_URL` | *(blank)* | Public HTTPS origin (e.g. `https://relay-ndr.indiasouthcentral.cloudapp.azure.com`). Auto-registers `POST /v1/webhooks` on startup when `TMS_KEY` is set and supplies callback URLs for Twilio TwiML |
+| `WEBHOOK_SECRET` | *(blank)* | Shared secret for `POST /api/webhooks/tms` (accepted via `X-Webhook-Secret`, `Authorization: Bearer`, or `?token=`) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | *(blank)* | Optional Twilio credentials for live outbound voice dialing; leave blank to run the built-in interactive browser IVR simulator |
 
 ## Evaluator hooks (`ENABLE_EVAL=1`)
 
@@ -31,6 +34,12 @@ Response: {"messages": [{"text": "..."}]}
 - The second route waits for any confirmed TMS write-back before replying (configure reverse-proxy timeouts above `120s`; production Caddy uses `180s`).
 - `STOP` and any message after opt-out return `{"messages": []}`.
 - Customer web links (`/chat/{token}`) use a separate 32-char capability token distinct from `conversation_id`.
+
+## TMS webhook receiver & outbound voice IVR routes
+
+- `POST /api/webhooks/tms` accepts raw NDR objects or `{"event": "ndr.created", "data": {...}}` envelopes, authenticates via `WEBHOOK_SECRET` (`X-Webhook-Secret`, `Authorization: Bearer`, or `?token=`), and feeds `create()` idempotently while the 5-minute poller stays active as a dropped-webhook backstop.
+- `POST /api/conversations/{id}/voice` (Ops Basic Auth) triggers an outbound voice IVR call for non-responders or open shipments (refused with `409` on `STOP`/resolved/closed cases). Uses Twilio REST API when Twilio credentials + transient phone are supplied, or returns the localized IVR script, options, and TwiML XML for live browser simulation.
+- `GET/POST /api/voice/twiml/{chat_token}` serves standards-compliant `<Response><Gather><Say>` XML in `en-IN`, `hi-IN`, or `ta-IN`; `POST /api/voice/gather/{chat_token}` accepts either Twilio `application/x-www-form-urlencoded` (`Digits=...`) or Ops Desk JSON (`{"digit": "..."}`) and commits confirmed outcomes through `agent.turn()` + idempotent TMS write-back.
 
 ## Optional offline multilingual encoder
 

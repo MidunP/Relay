@@ -1589,6 +1589,126 @@ dialog::backdrop {
   color: var(--secondary);
 }
 
+/* Outbound Voice IVR Dialog */
+.voiceDialog {
+  width: min(94vw, 480px);
+}
+.voiceHeadTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.voiceBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: var(--blue-soft);
+  color: var(--blue-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.voiceScriptCard {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--grouped);
+  border: 1px solid var(--hairline);
+}
+.voiceScriptHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#voiceScript {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.voiceSection {
+  margin-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+.voiceKeypad {
+  display: grid;
+  gap: 6px;
+}
+.voiceKey {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--sidebar);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  text-align: left;
+  gap: 10px;
+}
+.voiceKey:hover:not(:disabled) {
+  background: var(--fill);
+  border-color: var(--hairline-strong);
+}
+.voiceKeyNum {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  display: inline-grid;
+  place-items: center;
+  font: 600 12px var(--mono);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+.voiceKeyText {
+  font-size: 13px;
+  font-weight: 500;
+}
+.voiceStatus:not(:empty) {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--blue-soft);
+  color: var(--blue-ink);
+}
+.voiceStatus.ok {
+  background: var(--success-tint);
+  color: var(--green);
+}
+.voiceStatus.err {
+  background: var(--danger-tint);
+  color: var(--red);
+}
+.voiceTwiml {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12px;
+  color: var(--secondary);
+}
+.voiceTwiml summary {
+  font-weight: 500;
+  color: var(--ink);
+}
+.voiceTwiml pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: var(--r-sm);
+  background: var(--grouped);
+  border: 1px solid var(--hairline);
+  font: 12px/1.45 var(--mono);
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}
+
 /* Tablet: Inspector becomes clean slide-over sheet */
 @media (max-width: 1180px) {
   .shell {
@@ -1611,10 +1731,12 @@ dialog::backdrop {
   #closeInfo {
     display: inline-flex;
   }
-  #link span {
+  #link span,
+  #voiceBtn span {
     display: none;
   }
-  #link {
+  #link,
+  #voiceBtn {
     width: 34px;
     padding: 0;
   }
@@ -1638,7 +1760,9 @@ dialog::backdrop {
   .segmented button,
   .filterPills button,
   .sendCircle,
-  .quickChips button {
+  .quickChips button,
+  .voiceKey,
+  .textBtn {
     min-width: 44px;
     min-height: 44px;
   }

@@ -84,6 +84,8 @@ const paths = {
   package: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
   copy: "M9 9h10v11H9zM5 15V5h10",
   check: "M5 13l4 4L19 7",
+  phone: "M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11.2 19a19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z",
+  volume: "M11 5L6 9H2v6h4l5 4V5zm4.5 3.5a5 5 0 0 1 0 7m2.8-9.8a9 9 0 0 1 0 12.6",
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -667,6 +669,8 @@ function conversation(c) {
   $("link").hidden = !c.chat;
   if (c.chat) $("link").href = "/chat/" + c.chat;
   else $("link").removeAttribute("href");
+  $("voiceBtn").disabled = !c.voice_eligible;
+  $("voiceBtn").querySelector("span").textContent = c.voice_queued ? "Voice fallback" : "Voice call";
   $("take").disabled = !["active", "waiting", "ops"].includes(c.state);
 
   renderRescueTrack(c);
@@ -870,6 +874,92 @@ $("query").oninput = $("filter").onchange = $("sort").onchange = () => {
   timer = setTimeout(() => flip(1), 160);
 };
 $("take").onclick = () => act("takeover", "");
+
+let activeVoice = null;
+function stopSpeech() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+function speakPrompt(text, locale) {
+  if (!("speechSynthesis" in window)) {
+    $("voiceStatus").className = "voiceStatus";
+    $("voiceStatus").textContent = "Browser speech synthesis unavailable — read script or press keypad below.";
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = locale || "en-IN";
+  utter.rate = 0.96;
+  const playBtn = $("voicePlay");
+  playBtn.replaceChildren(icon("volume"), "Playing…");
+  utter.onend = utter.onerror = () => {
+    playBtn.replaceChildren(icon("volume"), "Play audio");
+  };
+  window.speechSynthesis.speak(utter);
+}
+
+$("voicePlay").onclick = () => {
+  if (activeVoice) speakPrompt(activeVoice.script, activeVoice.locale);
+};
+$("voiceDialog").addEventListener("close", stopSpeech);
+
+async function openVoiceCall() {
+  if (busy || !current || !current.voice_eligible) return;
+  busy = true;
+  const target = current;
+  $("notice").textContent = "";
+  try {
+    const res = await request("/api/conversations/" + target.id + "/voice", {});
+    activeVoice = { ...res, id: target.id };
+    $("voiceMode").textContent = res.mode === "twilio" ? "Twilio Live" : "Simulated IVR";
+    $("voiceMeta").textContent =
+      target.brand +
+      " · " +
+      target.awb +
+      " · " +
+      (languages[target.lang] || target.lang) +
+      " (" +
+      res.locale +
+      ")";
+    $("voiceScript").textContent = res.script;
+    $("voiceXml").textContent = res.twiml;
+    $("voiceStatus").className = "voiceStatus";
+    $("voiceStatus").textContent = "";
+    const keypad = $("voiceKeypad");
+    keypad.replaceChildren(
+      ...res.options.map((opt) => {
+        const btn = node("button", "", "voiceKey");
+        btn.type = "button";
+        btn.append(node("span", opt.digit, "voiceKeyNum"), node("span", opt.label, "voiceKeyText"));
+        btn.onclick = async () => {
+          keypad.querySelectorAll("button").forEach((b) => (b.disabled = true));
+          $("voiceStatus").className = "voiceStatus";
+          $("voiceStatus").textContent = "Sending DTMF " + opt.digit + "…";
+          try {
+            const out = await request(res.gather_url, { digit: opt.digit });
+            $("voiceStatus").className = "voiceStatus ok";
+            $("voiceStatus").textContent =
+              "Key " + out.digit + " · " + out.spoken + " (" + (states[out.state] || out.state) + ")";
+            signature = "";
+            await load(target.id);
+          } catch {
+            $("voiceStatus").className = "voiceStatus err";
+            $("voiceStatus").textContent = "Could not apply keypad choice. Check shipment activity.";
+            keypad.querySelectorAll("button").forEach((b) => (b.disabled = false));
+          }
+        };
+        return btn;
+      }),
+    );
+    $("voiceDialog").showModal();
+    signature = "";
+    await load(target.id);
+  } catch {
+    $("notice").textContent = "Could not place voice call for this shipment.";
+  } finally {
+    busy = false;
+  }
+}
+$("voiceBtn").onclick = openVoiceCall;
 $("compose").onsubmit = (e) => {
   e.preventDefault();
   act("messages", $("msg").value);

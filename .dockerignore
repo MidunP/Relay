@@ -8,6 +8,7 @@
 !signals.py
 !tms.py
 !agent.py
+!voice.py
 !policies.py
 !scheduling.py
 !brands.json
