@@ -251,7 +251,7 @@ _REPEAT_SHORT = re.compile(
     r"(?:can you )?(?:repeat|say) (?:that|it)(?: again)?\??)"
 )
 _ABUSE = re.compile(
-    r"you guys are useless|bakwas service|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
+    r"you guys are useless|bakwas service|ghatiya|gatiya|bakwaas|faltu|worst service|pathetic|idiot|fuck|stupid|\bhell\b|bekaar|pagal|बेकार|பயனற்ற"
 )
 _REJECT_PROPOSAL = re.compile(
     r"^(?:no|nope|nah|incorrect|wrong|nahi|नहीं|இல்லை|not then|i prefer not to|not that time|"

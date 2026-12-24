@@ -411,3 +411,26 @@ class CalendarMatrix(unittest.TestCase):
         self.assertFalse(w2)
         self.assertEqual(c2["lang"], "en")
         self.assertIn("cannot offer discounts", c2["events"][-1][2].lower())
+
+    @patch("agent.today", return_value=MONDAY)
+    def test_tanglish_and_colloquial_hinglish_resilience(self, _):
+        for turns, reason, lang, expected in [
+            (["naalaiku evening varunga", "seri"], "CUSTOMER_NOT_REACHABLE", "ta", "reattempt"),
+            (["order venam return pannunga", "aama"], "CUSTOMER_REFUSED", "ta", "rto"),
+            (["gpay link anuppunga", "seri"], "COD_NOT_READY", "ta", "prepaid"),
+            (["message anupathinga stop"], "CUSTOMER_NOT_REACHABLE", "ta", "opt_out"),
+            (["kal 4 pm baje ke baad bhej do bhai", "haan bhai"], "CUSTOMER_NOT_REACHABLE", "hinglish", "reattempt"),
+            (["morning nahi evening me bhejo kal", "haan"], "CUSTOMER_NOT_REACHABLE", "hinglish", "reattempt"),
+            (["ye mera order nahi hai bro", "haan bhai"], "CUSTOMER_REFUSED", "hinglish", "rto"),
+            (["Please come tomorrow after 5pm", "sounds great"], "CUSTOMER_NOT_REACHABLE", "en", "reattempt"),
+        ]:
+            with self.subTest(turns=turns):
+                c, w = replay(turns, reason=reason, language=lang)
+                self.assertEqual(len(w), 1)
+                self.assertEqual(w[0][0], expected)
+        c_human, w_human = replay(["kisi insaan se baat karao"], language="hinglish")
+        self.assertFalse(w_human)
+        self.assertEqual(c_human["state"], "ops")
+        c_abuse, w_abuse = replay(["ghatiya service hai tumhari"], language="hinglish")
+        self.assertFalse(w_abuse)
+        self.assertEqual(c_abuse["state"], "closed")

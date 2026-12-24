@@ -23,7 +23,8 @@ def opts_out(text):
             r"(?:msg|message|मैसेज|संदेश) (?:bhejna band|भेजना बंद)|தொடர்பு கொள்ள வேண்டாம்|"
             r"\b(?:unsubscribe|opt[ -]?(?:me )?out)\b|(?:do not|don't|never) (?:contact|text|message|msg|ping)\b|"
             r"(?:messages?|msg|sms|whatsapp) (?:band|mat|nahi) (?:karo|karna|bhej\w*)|"
-            r"(?:संदेश|मैसेज|मेसेज) (?:बंद|मत|नहीं)|(?:செய்தி|மெசேஜ்) அனுப்ப வேண்டாம்|நிறுத்து",
+            r"(?:संदेश|मैसेज|मेसेज) (?:बंद|मत|नहीं)|(?:செய்தி|மெசேஜ்) அனுப்ப வேண்டாம்|நிறுத்து|"
+            r"\b(?:message|msg|sms|whatsapp) (?:anupathinga|anuppadheenga|vendam)\b",
             text,
         )
     )
@@ -37,7 +38,8 @@ def wants_human(text):
             r"\b(?:can|could|would) (?:someone|you|somebody) (?:please )?call me\b|\b(?:please call me|call (?:me )?back|callback please|(?:mujhe|hume) (?:call|phone) kar\w*|call kar do)\b|"
             r"\b(?:ring me|put me through|talk to (?:your |the )?(?:dispatch|support) team|executive se baat|call par baat|phone karo)\b|"
             r"कर्मचारी से बात|मुझे (?:फोन|कॉल)|ஊழியரிடம் பேச|போன் பண்ண|(?:கால்|போன்) செய்ய|"
-            r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat",
+            r"इंसान से|एजेंट से|कस्टमर केयर|மனிதரிடம்|வாடிக்கையாளர் சேவை|agent se baat|"
+            r"\b(?:insaan|insan|aadmi) se baat\b|\bcustomer care kooda\b",
             text,
         )
     )
@@ -52,7 +54,7 @@ def confirmed(text):
     return bool(
         re.fullmatch(
             r"(?:बिल्कुल|हाँ ठीक है|haan thik hai|yup|perfect|ok thanks|okay thanks|yes that's fine|yes that is fine|yes please confirm|yes confirm it|go ahead|book it|that's right|that's correct|"
-            r"yes go ahead|yes that works|sounds good|that works|ok done|done|kar do|kardo|yes book it|yes please do|please confirm|i confirm|ठीक है|हाँ जी|हां जी|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
+            r"yes go ahead|yes that works|sounds good|sounds great|that works|works for me|all good|ok done|done|kar do|kardo|yes book it|yes please do|please confirm|i confirm|ठीक है|हाँ जी|हां जी|जी हाँ|जी हां|सही है|சரி|ஆமாம்|ஆமா|சரி தான்|seri|sari|aama|thik hai|theek hai|bilkul|sahi hai|haan ji|hanji|haanji|ji haan|yes|yep|yeah|"
             r"haan|han|ha|हाँ|हां|ஆம்|ok|okay|confirm|confirmed|correct|sure)"
             r"(?: (?:bhai|yaar|bro|sir|ma'am|mam|ji))?"
             r"(?: (?:that's correct|correct|sahi hai|सही है|சரி|please|please do|confirm|do it|bilkul|kar do|kardo|theek hai|thik hai|ठीक है|कर दीजिए|சரிதான்))?",
@@ -65,6 +67,7 @@ PAYMENT = re.compile(
     r"\b(?:pay|settle)(?:\s+(?:it|the|my|up|amount|bill|balance|this)){0,3}\s+(?:electronically|digitally)\b|"
     r"\b(?:bank|account|amount|paisa|paise|pese)\b.{0,38}\btransfer (?:karna|karni|kardu|karu|karoon|karun|kar du|kar doon)\b|"
     r"\b(?:paytm|phonepe|gpay) (?:kar dunga|karunga|se pay karunga|se bhar dunga)\b|"
+    r"\b(?:gpay|phonepe|paytm|upi|online|payment) (?:ka |ki )?link\b|\bonline la pay\b|"
     r"\b(?:use|via|using|with) (?:phonepe|gpay|paytm)\b|फोनपे से|"
     r"\blink .{0,40}\bpay by card\b|"
     r"\b(?:upi|on[ -]?line|pre[ -]?paid|(?:payment|pay|prepayment) (?:ka |ki )?(?:link|url)|pay (?:by|with|via|using) (?:a |my )?(?:card|gpay|phonepe|paytm)|card payment|pay digitally|pay in advance|pay ahead of time|pay beforehand|pay now|pay first|prepay)\b|ऑनलाइन|आनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லை|யுபிஐ|கட்டண இணைப்ப"
@@ -74,6 +77,7 @@ REFUSAL = re.compile(
     r"\b(?:take (?:this|the|my) (?:parcel|order) back|send (?:them|the parcel|the order) back|"
     r"(?:order|purchase) (?:wasn't|was not) made by me|lautado|lauta do)\b|कैंसिल कर|(?:பொருள்|பார்சல்|ஆர்டர்) தேவையில்லை|"
     r"\breturn kar (?:do|dijiye)\b|"
+    r"\b(?:(?:order|parcel) (?:venam|vendaam)|return pann(?:unga|u|idunga)|naan order pannala|(?:ye |yeh )?mera (?:order|parcel) (?:nahi|nhi) hai)\b|"
     r"return (?:it|this|to sender)|refuse (?:the )?delivery|do not want|don't want|"
     r"(?:do not|don't|no longer) need (?:it|this|the (?:parcel|order|item))|"
     r"nahi chahiye|nhi chahiye|wapas|vapas|wapis|waapas|order (?:hi )?(?:nahi|nhi) kiya|"

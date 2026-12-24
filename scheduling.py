@@ -105,6 +105,10 @@ _CORRECTION = re.compile(
     r"(?:actually|make that|i mean|nahi|nhi|नहीं|வேண்டாம்|இல்லை),? "
     rf"(?:(?P<new_day>{_RELATIVE_DAY}) )?(?P<second>{_SLOT})(?: please)?"
 )
+_CORRECTION_ALT = re.compile(
+    rf"(?P<first>{_SLOT}),? (?:nahi|nhi|नहीं|not),? (?P<second>{_SLOT}) "
+    rf"(?:me |mein |ko )?(?:bhej\w* |deliver |aa\w* )?(?P<day>{_RELATIVE_DAY})(?: (?:bhai|yaar|please))?"
+)
 _REJECTED_TIME = re.compile(
     r"\b(?:inconvenient|unsuitable|unworkable|no good|no go|does not suit|"
     r"won't suit|does not work|not feasible|clashes|can't make it|"
@@ -120,7 +124,8 @@ _CLOCK = re.compile(
     r"(?:please )?(?:deliver|come|send(?: it)?|try) )?"
     rf"(?P<day>{_RELATIVE_DAY}|{'|'.join(WEEK_NAMES)}) (?:at |after |around )?"
     r"(?P<hour>0?[1-9]|1[0-2])(?::(?P<minute>[0-5]\d))? *(?P<period>[ap]\.?m)\.?"
-    r"(?: baje)?(?: ke baad)?(?: please)?\??"
+    r"(?: baje)?(?: ke baad)?"
+    r"(?: (?:bhej|deliver|aa)\w*(?: do| dena| dijiye| jao)?)?(?: (?:bhai|yaar|please))?\??"
 )
 
 
@@ -145,6 +150,13 @@ def corrected_slot(text, now):
         tokens = schedule_tokens(replacement, now)
         if tokens != schedule_tokens(
             correction["day"] + " " + correction["first"], now
+        ):
+            return replacement
+    alt = _CORRECTION_ALT.fullmatch(text)
+    if alt:
+        replacement = alt["day"] + " " + alt["second"]
+        if schedule_tokens(replacement, now) != schedule_tokens(
+            alt["day"] + " " + alt["first"], now
         ):
             return replacement
     return text
