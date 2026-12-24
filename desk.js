@@ -241,6 +241,32 @@ function renderBreakdown(container, counts, labels) {
   }
 }
 
+function renderFunnel(m, a) {
+  const host = $("funnel");
+  const totalFailed = Object.values(a.states || {}).reduce((acc, n) => acc + n, 0);
+  const base = Math.max(1, totalFailed);
+  const pct = (n, denom) => (denom ? Math.round((1000 * n) / denom) / 10 + "%" : "—");
+  const steps = [
+    { label: "Failed (NDRs)", count: totalFailed, share: totalFailed ? "100%" : "—", cls: "" },
+    { label: "Contacted", count: m.contacts, share: pct(m.contacts, totalFailed), cls: "" },
+    { label: "Resolved (TMS ack)", count: m.resolved, share: pct(m.resolved, m.contacts), cls: "" },
+    { label: "Rescued", count: m.rescued, share: pct(m.rescued, m.contacts), cls: "rescued" },
+  ];
+  host.replaceChildren(
+    ...steps.map(({ label, count, share, cls }) => {
+      const li = node("li", "", "funnelRow" + (cls ? " " + cls : ""));
+      const track = node("div", "", "funnelTrack");
+      const bar = node("div", "", "funnelBar");
+      bar.style.width = totalFailed ? Math.min(100, (100 * count) / base) + "%" : "0%";
+      track.append(bar);
+      const stat = node("div", "", "funnelStat");
+      stat.append(node("strong", String(count)), node("span", share));
+      li.append(node("span", label, "funnelName"), track, stat);
+      return li;
+    }),
+  );
+}
+
 function metrics(m, a) {
   const key = JSON.stringify([m, a]);
   if (lastStats === key) return;
@@ -267,6 +293,7 @@ function metrics(m, a) {
       ? m.contacts + " contacts · " + stamp(a.start) + " – " + stamp(a.end)
       : m.contacts + " contacts";
 
+  renderFunnel(m, a);
   renderBarChart(a);
   renderBreakdown($("statusBreakdown"), a.states, states);
   renderBreakdown($("reasonBreakdown"), a.reasons, reasons);
