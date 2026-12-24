@@ -70,10 +70,10 @@
               <input
                 type="search"
                 id="query"
-                placeholder="Search AWB or brand"
+                placeholder="Search AWB, brand"
                 aria-label="Search shipments"
               />
-              <kbd>/</kbd>
+              <kbd id="searchHint">⌘K</kbd>
             </label>
             <button
               id="filterbtn"
@@ -160,6 +160,8 @@
                 </div>
               </header>
 
+              <div id="rescueTrack" class="rescueTrack" aria-label="Rescue progress"></div>
+
               <div id="feed" role="log" aria-label="Messages"></div>
 
               <div id="bottomBar" class="composerDock">
@@ -238,6 +240,19 @@
             </div>
 
             <div id="metrics" class="bentoGrid" aria-label="Pilot metrics"></div>
+
+            <div class="bentoCard" aria-label="Rescue funnel">
+              <div class="bentoHead">
+                <div>
+                  <h3>Rescue funnel</h3>
+                  <p class="caption">
+                    Exact totals matching the metric cards above · Replied &amp; pre-write steps
+                    omitted (not exposed by /api/list)
+                  </p>
+                </div>
+              </div>
+              <ol id="funnel" class="funnelList"></ol>
+            </div>
 
             <div class="bentoCard">
               <div class="bentoHead">
@@ -340,8 +355,8 @@
         <div>
           <h3>Shortcuts</h3>
           <p>
-            Press <kbd>/</kbd> to search, <kbd>↑</kbd> / <kbd>↓</kbd> to step through shipments,
-            and <kbd>Esc</kbd> to close panels.
+            Press <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> or <kbd>/</kbd> to search, <kbd>↑</kbd> /
+            <kbd>↓</kbd> to step through shipments, and <kbd>Esc</kbd> to close panels.
           </p>
         </div>
       </div>

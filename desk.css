@@ -1,6 +1,6 @@
-/* Single locked light theme — Apple HIG inspired (macOS / iOS clarity & restraint) */
+/* Apple HIG inspired system light & dark theme */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #ffffff;
   --sidebar: #f5f5f7;
   --grouped: #f5f5f7;
@@ -8,6 +8,10 @@
   --fill: #e8e8ed;
   --fill-hover: #dcdce2;
   --bubble-in: #e9e9eb;
+  --desk-bubble: #eaf3ff;
+  --header-glass: rgba(255, 255, 255, 0.88);
+  --composer-glass: rgba(255, 255, 255, 0.94);
+  --hover-row: rgba(0, 0, 0, 0.04);
   --hairline: rgba(0, 0, 0, 0.08);
   --hairline-strong: rgba(0, 0, 0, 0.14);
   --ink: #1d1d1f;
@@ -15,13 +19,19 @@
   --tertiary: #6e6e73;
   --blue: #0066cc;
   --blue-hover: #0055b3;
+  --blue-ink: #0055b3;
   --blue-soft: rgba(0, 102, 204, 0.1);
   --green: #18794e;
+  --green-solid: #18794e;
   --green-dot: #34c759;
   --orange: #b25000;
   --orange-dot: #ff9500;
   --red: #c41e1e;
+  --red-solid: #c41e1e;
   --red-dot: #ff3b30;
+  --danger-tint: rgba(196, 30, 30, 0.11);
+  --warn-tint: rgba(178, 80, 0, 0.12);
+  --success-tint: rgba(24, 121, 78, 0.12);
   --disabled-bg: #e5e5ea;
   --disabled-ink: #5c5c60;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -32,6 +42,47 @@
   --r-lg: 18px;
   --r-pill: 999px;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --sidebar: #181a20;
+    --grouped: #16181e;
+    --elevated: #22252e;
+    --fill: #2c303b;
+    --fill-hover: #3a3f4d;
+    --bubble-in: #262933;
+    --desk-bubble: #1b2a40;
+    --header-glass: rgba(15, 17, 21, 0.88);
+    --composer-glass: rgba(15, 17, 21, 0.94);
+    --hover-row: rgba(255, 255, 255, 0.06);
+    --hairline: rgba(255, 255, 255, 0.1);
+    --hairline-strong: rgba(255, 255, 255, 0.18);
+    --ink: #f5f5f7;
+    --secondary: #c7c7cc;
+    --tertiary: #a1a1aa;
+    --blue: #0a66d6;
+    --blue-hover: #0055b3;
+    --blue-ink: #6cb4ff;
+    --blue-soft: rgba(108, 180, 255, 0.16);
+    --green: #4ade80;
+    --green-solid: #15803d;
+    --green-dot: #34c759;
+    --orange: #fbbf24;
+    --orange-dot: #ff9500;
+    --red: #ff7b7b;
+    --red-solid: #c41e1e;
+    --red-dot: #ff453a;
+    --danger-tint: rgba(255, 107, 107, 0.16);
+    --warn-tint: rgba(251, 191, 36, 0.16);
+    --success-tint: rgba(74, 222, 128, 0.16);
+    --disabled-bg: #2a2e38;
+    --disabled-ink: #a1a1aa;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.32);
+    --shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
 }
 
 * {
@@ -160,7 +211,7 @@ kbd {
   padding: 9px 18px;
   border-radius: var(--r-pill);
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
@@ -205,7 +256,7 @@ kbd {
   height: 28px;
   border-radius: 8px;
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
   display: grid;
   place-items: center;
 }
@@ -248,10 +299,9 @@ kbd {
   background: var(--fill);
   color: var(--ink);
 }
-.iconBtn.on,
-.iconBtn[aria-expanded="true"].accentToggle {
+.iconBtn.on {
   background: var(--blue-soft);
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .iconBtn.accentBtn {
   background: var(--blue);
@@ -337,7 +387,7 @@ select {
 .textBtn {
   padding: 0 8px;
   height: 32px;
-  color: var(--blue);
+  color: var(--blue-ink);
   font-size: 12px;
   font-weight: 500;
 }
@@ -370,7 +420,7 @@ select {
 }
 .filterPills button[aria-pressed="true"] {
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
 }
 .filterPills button span {
   opacity: 0.85;
@@ -404,7 +454,7 @@ select {
   font-weight: 400;
 }
 .item:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--hover-row);
 }
 .item.chosen {
   background: var(--elevated);
@@ -492,13 +542,56 @@ select {
 }
 .itemStatusText.active,
 .itemStatusText.human {
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .queueEmpty {
   padding: 28px 16px;
   text-align: center;
   color: var(--tertiary);
   font-size: 13px;
+}
+.groupHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+  letter-spacing: 0.01em;
+}
+.groupHeading:first-child {
+  padding-top: 4px;
+}
+.groupHeading span {
+  font-variant-numeric: tabular-nums;
+  color: var(--tertiary);
+  font-weight: 500;
+}
+.miniTrack {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding-left: 14px;
+  margin-top: 3px;
+}
+.miniTrack i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill-hover);
+}
+.miniTrack i.done {
+  background: var(--blue);
+}
+.miniTrack i.ok {
+  background: var(--green-dot);
+}
+.miniTrack i.stop {
+  background: var(--red-dot);
+}
+.miniTrack i.warn {
+  background: var(--orange-dot);
 }
 
 .paging {
@@ -557,7 +650,7 @@ article {
   gap: 12px;
   min-height: 60px;
   padding: 10px 22px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--header-glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--hairline);
@@ -627,6 +720,146 @@ article {
   display: none;
 }
 
+/* Phase 1: Conversation Rescue Track */
+.rescueTrack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 22px;
+  background: var(--grouped);
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.trackSteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trackStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tertiary);
+}
+.trackStep:not(:last-child)::after {
+  content: "›";
+  color: var(--tertiary);
+  margin-left: 2px;
+  font-weight: 400;
+}
+.stepDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--elevated);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.trackStep.done {
+  color: var(--ink);
+}
+.trackStep.done .stepDot {
+  border-color: var(--blue);
+  background: var(--blue);
+  position: relative;
+}
+.trackStep.done .stepDot::after {
+  content: "";
+  width: 6px;
+  height: 3.5px;
+  border-left: 1.8px solid #ffffff;
+  border-bottom: 1.8px solid #ffffff;
+  transform: rotate(-45deg) translateY(-0.5px);
+}
+.trackStep.done.tmsAck {
+  color: var(--green);
+  font-weight: 600;
+}
+.trackStep.done.tmsAck .stepDot {
+  border-color: var(--green-solid);
+  background: var(--green-solid);
+}
+.trackStep.current {
+  color: var(--blue-ink);
+  font-weight: 600;
+}
+.trackStep.current .stepDot {
+  border-color: var(--blue-ink);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+.trackStep.done.justAcked .stepDot {
+  animation: ackPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes ackPulse {
+  0% {
+    transform: scale(0.7);
+    box-shadow: 0 0 0 0 rgba(24, 121, 78, 0.45);
+  }
+  60% {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 7px rgba(24, 121, 78, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(24, 121, 78, 0);
+  }
+}
+.trackBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--fill);
+  color: var(--secondary);
+}
+.trackBadge.danger {
+  background: var(--danger-tint);
+  color: var(--red);
+}
+.trackBadge.warn {
+  background: var(--warn-tint);
+  color: var(--orange);
+}
+.trackBadge.info {
+  background: var(--blue-soft);
+  color: var(--blue-ink);
+}
+.trackCompactLabel {
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.trackCompactLabel.danger {
+  color: var(--red);
+}
+.trackCompactLabel.warn {
+  color: var(--orange);
+}
+.trackCompactLabel.ok {
+  color: var(--green);
+}
+@media (prefers-reduced-motion: reduce) {
+  .trackStep.done.justAcked .stepDot {
+    animation: none;
+  }
+}
+
 /* Apple Messages-Style Airy Transcript */
 #feed {
   flex: 1;
@@ -686,7 +919,7 @@ article {
   color: #ffffff;
 }
 .message.desk .bubble {
-  background: #eaf3ff;
+  background: var(--desk-bubble);
   color: var(--ink);
 }
 
@@ -714,7 +947,7 @@ article {
 .calendar small {
   display: block;
   padding: 2px 0;
-  background: var(--red);
+  background: var(--red-solid);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -744,7 +977,7 @@ article {
 .composerDock {
   padding: 10px 24px 16px;
   border-top: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--composer-glass);
   flex-shrink: 0;
 }
 .composerInner {
@@ -765,7 +998,7 @@ article {
   color: var(--orange);
 }
 .composerDock.humanMode .roleLine {
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .quickChips {
   display: flex;
@@ -790,8 +1023,8 @@ article {
 }
 .quickChips button:first-child {
   background: var(--blue-soft);
-  border-color: rgba(0, 102, 204, 0.22);
-  color: var(--blue);
+  border-color: rgba(108, 180, 255, 0.3);
+  color: var(--blue-ink);
 }
 
 .capsuleForm {
@@ -1086,6 +1319,53 @@ article {
 .bentoCard {
   padding: 20px 22px;
 }
+.funnelList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.funnelRow {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.funnelName {
+  font-weight: 500;
+  color: var(--ink);
+}
+.funnelTrack {
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: var(--sidebar);
+  overflow: hidden;
+}
+.funnelBar {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--blue);
+  transition: width 0.25s ease;
+}
+.funnelRow.rescued .funnelBar {
+  background: var(--green);
+}
+.funnelStat {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.funnelStat strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.funnelStat span {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--tertiary);
+}
 .bentoHead {
   display: flex;
   align-items: center;
@@ -1196,14 +1476,14 @@ article {
 .costReadout {
   padding: 6px 14px;
   border-radius: var(--r-pill);
-  background: rgba(52, 199, 89, 0.14);
+  background: var(--success-tint);
   color: var(--green);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .costReadout.over {
-  background: rgba(255, 59, 48, 0.12);
+  background: var(--danger-tint);
   color: var(--red);
 }
 .costInputRow {
@@ -1388,6 +1668,30 @@ dialog::backdrop {
   .chatHeader {
     padding: 8px 12px;
   }
+  .rescueTrack {
+    padding: 7px 12px;
+  }
+  .trackSteps {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .trackStep:not(:last-child)::after {
+    content: "";
+    width: 12px;
+    height: 1.5px;
+    background: var(--hairline-strong);
+    margin-left: 0;
+  }
+  .trackStep.done:not(:last-child)::after {
+    background: var(--blue);
+  }
+  .trackStepText,
+  .trackBadge {
+    display: none;
+  }
+  .trackCompactLabel {
+    display: inline-block;
+  }
   #feed {
     padding: 16px 14px;
   }
@@ -1396,5 +1700,9 @@ dialog::backdrop {
   }
   .barVal {
     display: none;
+  }
+  .funnelRow {
+    grid-template-columns: 112px minmax(0, 1fr) 92px;
+    gap: 8px;
   }
 }

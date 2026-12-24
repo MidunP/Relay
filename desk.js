@@ -57,6 +57,7 @@ let page = 1,
   lastQueue = "",
   lastStats = "",
   inspectorPinned = true;
+const ackAnimated = new Set();
 
 for (const [key, label] of Object.entries(states)) $("filter").add(new Option(label, key));
 
@@ -240,6 +241,32 @@ function renderBreakdown(container, counts, labels) {
   }
 }
 
+function renderFunnel(m, a) {
+  const host = $("funnel");
+  const totalFailed = Object.values(a.states || {}).reduce((acc, n) => acc + n, 0);
+  const base = Math.max(1, totalFailed);
+  const pct = (n, denom) => (denom ? Math.round((1000 * n) / denom) / 10 + "%" : "—");
+  const steps = [
+    { label: "Failed (NDRs)", count: totalFailed, share: totalFailed ? "100%" : "—", cls: "" },
+    { label: "Contacted", count: m.contacts, share: pct(m.contacts, totalFailed), cls: "" },
+    { label: "Resolved (TMS ack)", count: m.resolved, share: pct(m.resolved, m.contacts), cls: "" },
+    { label: "Rescued", count: m.rescued, share: pct(m.rescued, m.contacts), cls: "rescued" },
+  ];
+  host.replaceChildren(
+    ...steps.map(({ label, count, share, cls }) => {
+      const li = node("li", "", "funnelRow" + (cls ? " " + cls : ""));
+      const track = node("div", "", "funnelTrack");
+      const bar = node("div", "", "funnelBar");
+      bar.style.width = totalFailed ? Math.min(100, (100 * count) / base) + "%" : "0%";
+      track.append(bar);
+      const stat = node("div", "", "funnelStat");
+      stat.append(node("strong", String(count)), node("span", share));
+      li.append(node("span", label, "funnelName"), track, stat);
+      return li;
+    }),
+  );
+}
+
 function metrics(m, a) {
   const key = JSON.stringify([m, a]);
   if (lastStats === key) return;
@@ -266,6 +293,7 @@ function metrics(m, a) {
       ? m.contacts + " contacts · " + stamp(a.start) + " – " + stamp(a.end)
       : m.contacts + " contacts";
 
+  renderFunnel(m, a);
   renderBarChart(a);
   renderBreakdown($("statusBreakdown"), a.states, states);
   renderBreakdown($("reasonBreakdown"), a.reasons, reasons);
@@ -303,6 +331,61 @@ function openConversation() {
   }
 }
 
+const QUEUE_GROUPS = [
+  { id: "needs", label: "Needs you" },
+  { id: "progress", label: "In progress" },
+  { id: "rescued", label: "Rescued" },
+  { id: "closed", label: "Closed" },
+];
+
+function queueGroup(c) {
+  if (c.state === "ops" || c.state === "review" || c.state === "human") return "needs";
+  if (c.state === "active" || c.state === "waiting" || c.state === "payment_pending") return "progress";
+  if (c.state === "resolved" && (c.action === "reattempt" || c.action === "address_update")) return "rescued";
+  return "closed";
+}
+
+function miniTrackFor(c) {
+  // Derive 5-step progress honestly from /api/list summary fields (state + action).
+  const bar = node("span", "", "miniTrack");
+  bar.setAttribute("aria-hidden", "true");
+  let filled = 2;
+  let stopAt = -1;
+  let stopTone = "stop";
+  let complete = false;
+  if (c.state === "resolved" || c.state === "payment_pending") {
+    filled = 5;
+    complete = c.state === "resolved" && c.action !== "rto";
+  } else if (c.state === "active") {
+    filled = 3;
+  } else if (c.state === "waiting") {
+    filled = 2;
+  } else if (c.state === "human") {
+    filled = 3;
+    stopAt = 3;
+    stopTone = "warn";
+  } else if (c.state === "review") {
+    filled = 4;
+    stopAt = 4;
+    stopTone = "warn";
+  } else if (c.state === "ops") {
+    filled = c.action === "no_reply" ? 2 : 3;
+    stopAt = filled;
+    stopTone = "stop";
+  } else if (c.state === "blocked" || c.state === "closed") {
+    filled = c.state === "blocked" ? 2 : 3;
+    stopAt = filled;
+    stopTone = "stop";
+  }
+  for (let i = 0; i < 5; i++) {
+    let cls = "";
+    if (i === stopAt) cls = stopTone;
+    else if (i < filled) cls = complete ? "ok" : "done";
+    bar.append(node("i", "", cls));
+  }
+  return bar;
+}
+
 function queue(data, chosen) {
   page = data.page;
   const reviewCount = data.analytics.states.ops || 0;
@@ -324,7 +407,11 @@ function queue(data, chosen) {
   const key = JSON.stringify([data.items, chosen]);
   if (lastQueue === key) return;
   const focus = document.activeElement?.dataset?.shipment;
-  const items = data.items.map((c) => {
+
+  // Bucket into the 4 operational groups while preserving current sort order inside each group.
+  const buckets = { needs: [], progress: [], rescued: [], closed: [] };
+  const buttons = [];
+  for (const c of data.items) {
     const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
     item.setAttribute("role", "listitem");
     item.dataset.shipment = c.id;
@@ -341,22 +428,36 @@ function queue(data, chosen) {
       node("span", states[c.state] || c.state, "itemStatusText " + c.state),
     );
 
-    item.append(top, sub);
+    item.append(top, sub, miniTrackFor(c));
     item.onclick = async () => {
       if (await load(c.id)) openConversation();
     };
-    item.onkeydown = (e) => {
+    buckets[queueGroup(c)].push(item);
+  }
+
+  const fragment = [];
+  for (const grp of QUEUE_GROUPS) {
+    const list = buckets[grp.id];
+    if (!list.length) continue;
+    const head = node("div", grp.label, "groupHeading");
+    head.append(node("span", String(list.length)));
+    fragment.push(head, ...list);
+    buttons.push(...list);
+  }
+
+  buttons.forEach((btn, idx) => {
+    btn.onkeydown = (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        (e.key === "ArrowDown" ? item.nextElementSibling : item.previousElementSibling)?.focus();
+        buttons[idx + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }
     };
-    return item;
   });
+
   $("queue").replaceChildren(
-    ...(items.length ? items : [node("p", "No matching shipments", "queueEmpty")]),
+    ...(fragment.length ? fragment : [node("p", "No matching shipments", "queueEmpty")]),
   );
-  items.find((el) => el.dataset.shipment === focus)?.focus({ preventScroll: true });
+  buttons.find((el) => el.dataset.shipment === focus)?.focus({ preventScroll: true });
   lastQueue = key;
 }
 
@@ -460,6 +561,79 @@ function evidence(c) {
   $("history").replaceChildren(...events);
 }
 
+const TRACK_STEPS = ["Failed", "Contacted", "Replied", "Confirmed", "Written to TMS"];
+
+function computeTrack(c) {
+  const ev = c.events || [];
+  const failed = ev.length > 0;
+  const contacted = ev.some((e) => e[1] === "agent");
+  const replied = ev.some((e) => e[1] === "customer");
+  const confirmed = ev.some(
+    (e) => e[1] === "system" && e[2].startsWith("Requested ") && e[2] !== "Requested opt_out",
+  );
+  const written = ev.some(
+    (e) => e[1] === "system" && e[2].startsWith("Acknowledged ") && e[2] !== "Acknowledged opt_out",
+  );
+  const done = [failed, contacted, replied, confirmed, written];
+  let stopped = null;
+  if (c.state === "blocked") stopped = { label: "Opted out", tone: "danger" };
+  else if (c.state === "ops") stopped = { label: "Needs review", tone: "danger" };
+  else if (c.state === "review") stopped = { label: c.retry ? "Retry pending" : "Check TMS", tone: "warn" };
+  else if (c.state === "closed") stopped = { label: "Closed", tone: "danger" };
+  else if (c.state === "human") stopped = { label: "Desk owned", tone: "info" };
+  return { done, written, stopped };
+}
+
+function renderRescueTrack(c) {
+  const host = $("rescueTrack");
+  const { done, written, stopped } = computeTrack(c);
+  const list = node("ol", "", "trackSteps");
+  let lastDone = -1;
+  done.forEach((v, i) => {
+    if (v) lastDone = i;
+  });
+  const activeIdx = stopped ? -1 : written ? -1 : Math.min(lastDone + 1, TRACK_STEPS.length - 1);
+  const shouldAnimateAck = written && !ackAnimated.has(c.id);
+  if (written) ackAnimated.add(c.id);
+
+  TRACK_STEPS.forEach((label, idx) => {
+    const isDone = done[idx];
+    const isCurrent = idx === activeIdx;
+    const isTms = idx === TRACK_STEPS.length - 1;
+    let cls = "trackStep";
+    if (isDone) cls += " done";
+    if (isTms && isDone) cls += " tmsAck";
+    if (isTms && shouldAnimateAck) cls += " justAcked";
+    if (isCurrent) cls += " current";
+    const li = node("li", "", cls);
+    if (isCurrent || (isTms && isDone && !stopped)) li.setAttribute("aria-current", "step");
+    const dot = node("span", "", "stepDot");
+    dot.setAttribute("aria-hidden", "true");
+    const text = node("span", label, "trackStepText");
+    li.append(dot, text);
+    list.append(li);
+  });
+
+  const completedCount = done.filter(Boolean).length;
+  const compactText = stopped
+    ? stopped.label
+    : written
+      ? "Written to TMS"
+      : completedCount + "/5 · " + TRACK_STEPS[Math.max(0, lastDone)];
+  const compactTone = stopped ? stopped.tone : written ? "ok" : "";
+  const compact = node(
+    "span",
+    compactText,
+    "trackCompactLabel" + (compactTone ? " " + compactTone : ""),
+  );
+
+  const children = [list, compact];
+  if (stopped) {
+    children.push(node("span", stopped.label, "trackBadge " + stopped.tone));
+  }
+  host.replaceChildren(...children);
+}
+
 function conversation(c) {
   const article = document.querySelector("article");
   const inspector = document.querySelector(".inspector");
@@ -495,6 +669,7 @@ function conversation(c) {
   else $("link").removeAttribute("href");
   $("take").disabled = !["active", "waiting", "ops"].includes(c.state);
 
+  renderRescueTrack(c);
   evidence(c);
 
   const inner = node("div", "", "feedInner");
@@ -775,8 +950,23 @@ document.addEventListener("click", (e) => {
     toggleInspector(false);
   }
 });
+const searchHint = $("searchHint");
+if (searchHint && !/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
+  searchHint.textContent = "Ctrl K";
+}
+function focusShipmentSearch() {
+  switchView("desk");
+  document.body.classList.remove("open", "detailsOpen");
+  $("query").focus();
+  $("query").select();
+}
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    focusShipmentSearch();
+    return;
+  }
   if (e.key === "Escape" && document.body.classList.contains("detailsOpen")) {
     toggleInspector(false);
     return;
@@ -789,8 +979,7 @@ document.addEventListener("keydown", (e) => {
     !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
   ) {
     e.preventDefault();
-    switchView("desk");
-    $("query").focus();
+    focusShipmentSearch();
   }
 });
 
