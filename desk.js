@@ -304,6 +304,61 @@ function openConversation() {
   }
 }
 
+const QUEUE_GROUPS = [
+  { id: "needs", label: "Needs you" },
+  { id: "progress", label: "In progress" },
+  { id: "rescued", label: "Rescued" },
+  { id: "closed", label: "Closed" },
+];
+
+function queueGroup(c) {
+  if (c.state === "ops" || c.state === "review" || c.state === "human") return "needs";
+  if (c.state === "active" || c.state === "waiting" || c.state === "payment_pending") return "progress";
+  if (c.state === "resolved" && (c.action === "reattempt" || c.action === "address_update")) return "rescued";
+  return "closed";
+}
+
+function miniTrackFor(c) {
+  // Derive 5-step progress honestly from /api/list summary fields (state + action).
+  const bar = node("span", "", "miniTrack");
+  bar.setAttribute("aria-hidden", "true");
+  let filled = 2;
+  let stopAt = -1;
+  let stopTone = "stop";
+  let complete = false;
+  if (c.state === "resolved" || c.state === "payment_pending") {
+    filled = 5;
+    complete = c.state === "resolved" && c.action !== "rto";
+  } else if (c.state === "active") {
+    filled = 3;
+  } else if (c.state === "waiting") {
+    filled = 2;
+  } else if (c.state === "human") {
+    filled = 3;
+    stopAt = 3;
+    stopTone = "warn";
+  } else if (c.state === "review") {
+    filled = 4;
+    stopAt = 4;
+    stopTone = "warn";
+  } else if (c.state === "ops") {
+    filled = c.action === "no_reply" ? 2 : 3;
+    stopAt = filled;
+    stopTone = "stop";
+  } else if (c.state === "blocked" || c.state === "closed") {
+    filled = c.state === "blocked" ? 2 : 3;
+    stopAt = filled;
+    stopTone = "stop";
+  }
+  for (let i = 0; i < 5; i++) {
+    let cls = "";
+    if (i === stopAt) cls = stopTone;
+    else if (i < filled) cls = complete ? "ok" : "done";
+    bar.append(node("i", "", cls));
+  }
+  return bar;
+}
+
 function queue(data, chosen) {
   page = data.page;
   const reviewCount = data.analytics.states.ops || 0;
@@ -325,7 +380,11 @@ function queue(data, chosen) {
   const key = JSON.stringify([data.items, chosen]);
   if (lastQueue === key) return;
   const focus = document.activeElement?.dataset?.shipment;
-  const items = data.items.map((c) => {
+
+  // Bucket into the 4 operational groups while preserving current sort order inside each group.
+  const buckets = { needs: [], progress: [], rescued: [], closed: [] };
+  const buttons = [];
+  for (const c of data.items) {
     const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
     item.setAttribute("role", "listitem");
     item.dataset.shipment = c.id;
@@ -342,22 +401,36 @@ function queue(data, chosen) {
       node("span", states[c.state] || c.state, "itemStatusText " + c.state),
     );
 
-    item.append(top, sub);
+    item.append(top, sub, miniTrackFor(c));
     item.onclick = async () => {
       if (await load(c.id)) openConversation();
     };
-    item.onkeydown = (e) => {
+    buckets[queueGroup(c)].push(item);
+  }
+
+  const fragment = [];
+  for (const grp of QUEUE_GROUPS) {
+    const list = buckets[grp.id];
+    if (!list.length) continue;
+    const head = node("div", grp.label, "groupHeading");
+    head.append(node("span", String(list.length)));
+    fragment.push(head, ...list);
+    buttons.push(...list);
+  }
+
+  buttons.forEach((btn, idx) => {
+    btn.onkeydown = (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        (e.key === "ArrowDown" ? item.nextElementSibling : item.previousElementSibling)?.focus();
+        buttons[idx + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }
     };
-    return item;
   });
+
   $("queue").replaceChildren(
-    ...(items.length ? items : [node("p", "No matching shipments", "queueEmpty")]),
+    ...(fragment.length ? fragment : [node("p", "No matching shipments", "queueEmpty")]),
   );
-  items.find((el) => el.dataset.shipment === focus)?.focus({ preventScroll: true });
+  buttons.find((el) => el.dataset.shipment === focus)?.focus({ preventScroll: true });
   lastQueue = key;
 }
 
