@@ -9,14 +9,17 @@
     <meta name="referrer" content="no-referrer" />
     <title>Relay · Dellivery Support</title>
     <style>
-      /* Single locked light theme — Apple Business Chat / iMessage clarity */
+      /* Apple Business Chat / iMessage clarity — system light & dark mode */
       :root {
-        color-scheme: light;
+        color-scheme: light dark;
         --backdrop: #f5f5f7;
         --bg: #ffffff;
         --grouped: #f5f5f7;
         --fill: #e8e8ed;
         --bubble-in: #e9e9eb;
+        --desk-bubble: #eaf3ff;
+        --header-glass: rgba(255, 255, 255, 0.9);
+        --notice-bg: #fff7ed;
         --hairline: rgba(0, 0, 0, 0.08);
         --hairline-strong: rgba(0, 0, 0, 0.14);
         --ink: #1d1d1f;
@@ -24,13 +27,18 @@
         --tertiary: #6e6e73;
         --blue: #0066cc;
         --blue-hover: #0055b3;
+        --blue-ink: #0066cc;
         --blue-soft: rgba(0, 102, 204, 0.1);
         --red: #c41e1e;
+        --red-solid: #c41e1e;
         --red-dot: #ff3b30;
         --orange: #b25000;
         --orange-dot: #ff9500;
         --green: #18794e;
+        --green-solid: #18794e;
         --green-dot: #34c759;
+        --success-bg: #eefaf4;
+        --success-border: rgba(24, 121, 78, 0.24);
         --disabled-bg: #e5e5ea;
         --disabled-ink: #5c5c60;
         --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -39,6 +47,41 @@
         --r-md: 16px;
         --r-pill: 999px;
         --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --backdrop: #0b0d11;
+          --bg: #111318;
+          --grouped: #181b22;
+          --fill: #272b36;
+          --bubble-in: #242833;
+          --desk-bubble: #1b2a40;
+          --header-glass: rgba(17, 19, 24, 0.9);
+          --notice-bg: #332412;
+          --hairline: rgba(255, 255, 255, 0.1);
+          --hairline-strong: rgba(255, 255, 255, 0.18);
+          --ink: #f5f5f7;
+          --secondary: #c7c7cc;
+          --tertiary: #a1a1aa;
+          --blue: #0a66d6;
+          --blue-hover: #0055b3;
+          --blue-ink: #6cb4ff;
+          --blue-soft: rgba(108, 180, 255, 0.16);
+          --red: #ff7b7b;
+          --red-solid: #c41e1e;
+          --red-dot: #ff453a;
+          --orange: #fbbf24;
+          --orange-dot: #ff9500;
+          --green: #4ade80;
+          --green-solid: #15803d;
+          --green-dot: #34c759;
+          --success-bg: #112a1e;
+          --success-border: rgba(74, 222, 128, 0.3);
+          --disabled-bg: #2a2e38;
+          --disabled-ink: #a1a1aa;
+          --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+          --shadow-frame: 0 24px 64px rgba(0, 0, 0, 0.55);
+        }
       }
       * {
         box-sizing: border-box;
@@ -123,7 +166,7 @@
         align-items: center;
         gap: 8px;
         padding: max(12px, env(safe-area-inset-top)) 12px 12px;
-        background: rgba(255, 255, 255, 0.9);
+        background: var(--header-glass);
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
         border-bottom: 1px solid var(--hairline);
@@ -135,7 +178,7 @@
         margin: 0 auto;
         border-radius: 10px;
         background: var(--ink);
-        color: #ffffff;
+        color: var(--bg);
         display: grid;
         place-items: center;
       }
@@ -162,7 +205,7 @@
       .verified {
         width: 15px;
         height: 15px;
-        color: var(--blue);
+        color: var(--blue-ink);
         flex-shrink: 0;
       }
       #support {
@@ -177,7 +220,7 @@
         width: 44px;
         height: 44px;
         padding: 0;
-        color: var(--blue);
+        color: var(--blue-ink);
       }
       #about:hover {
         background: var(--blue-soft);
@@ -291,7 +334,7 @@
         color: #ffffff;
       }
       .row.desk .bubbleWrap {
-        background: #eaf3ff;
+        background: var(--desk-bubble);
         color: var(--ink);
       }
       p.msgText {
@@ -331,7 +374,7 @@
       .calendar small {
         display: block;
         padding: 2px 0;
-        background: var(--red);
+        background: var(--red-solid);
         color: #ffffff;
         font-size: 12px;
         font-weight: 600;
@@ -392,13 +435,55 @@
         }
       }
 
+      /* Localized Confirmation Success Card */
+      .successCard {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin: 14px 0 4px;
+        padding: 14px;
+        border-radius: var(--r-md);
+        background: var(--success-bg);
+        border: 1px solid var(--success-border);
+      }
+      .successCard.pending {
+        background: var(--grouped);
+        border-color: var(--hairline-strong);
+      }
+      .successIcon {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--green-solid);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .successCard.pending .successIcon {
+        background: var(--blue);
+      }
+      .successBody strong {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .successBody span {
+        display: block;
+        margin-top: 2px;
+        font-size: 13px;
+        color: var(--secondary);
+        overflow-wrap: anywhere;
+      }
+
       /* Notices & Status Banner */
       #notice {
         font-size: 13px;
         font-weight: 500;
         text-align: center;
         color: var(--orange);
-        background: #fff7ed;
+        background: var(--notice-bg);
         flex-shrink: 0;
       }
       #notice:not(:empty) {
@@ -576,11 +661,11 @@
       }
       .options button[aria-pressed="true"] {
         background: var(--blue-soft);
-        color: var(--blue);
-        border-color: var(--blue);
+        color: var(--blue-ink);
+        border-color: var(--blue-ink);
       }
       .options button[aria-pressed="true"] small {
-        color: var(--blue);
+        color: var(--blue-ink);
       }
       .fieldGroup {
         display: grid;
@@ -1105,6 +1190,73 @@
           typingWrap.append(make("i"), make("i"), make("i"));
           typingRow.append(typingWrap);
           messages.push(typingRow);
+        }
+        if (c.state === "resolved" || c.state === "payment_pending") {
+          const isPay = c.state === "payment_pending";
+          const card = make("div", "", "successCard" + (isPay ? " pending" : ""));
+          card.setAttribute("role", "status");
+          const badge = make("span", "", "successIcon");
+          badge.setAttribute("aria-hidden", "true");
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("width", "15");
+          svg.setAttribute("height", "15");
+          svg.setAttribute("viewBox", "0 0 24 24");
+          svg.setAttribute("fill", "none");
+          svg.setAttribute("stroke", "currentColor");
+          svg.setAttribute("stroke-width", "2.6");
+          svg.setAttribute("stroke-linecap", "round");
+          svg.setAttribute("stroke-linejoin", "round");
+          const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          p.setAttribute("d", "M5 13l4 4L19 7");
+          svg.append(p);
+          badge.append(svg);
+
+          const titles = {
+            reattempt: t(
+              "Delivery rescheduled",
+              "Delivery reschedule ho gayi",
+              "डिलीवरी का नया समय तय हो गया",
+              "டெலிவரி மீண்டும் திட்டமிடப்பட்டது",
+            ),
+            address_update: t(
+              "Address updated",
+              "Pata update ho gaya",
+              "पता अपडेट हो गया",
+              "முகவரி புதுப்பிக்கப்பட்டது",
+            ),
+            rto: t(
+              "Return confirmed",
+              "Return confirm ho gaya",
+              "वापसी की पुष्टि हो गई",
+              "திருப்பி அனுப்புதல் உறுதியானது",
+            ),
+            prepaid: t(
+              "Payment link requested",
+              "Payment link request ho gaya",
+              "भुगतान लिंक का अनुरोध भेजा गया",
+              "கட்டண இணைப்பு கோரப்பட்டது",
+            ),
+          };
+          const titleText = isPay
+            ? titles.prepaid
+            : titles[c.topic] ||
+              t("Update confirmed", "Update confirm ho gaya", "अपडेट की पुष्टि हो गई", "புதுப்பிப்பு உறுதியானது");
+          let summaryLine = c.brand + " · AWB " + c.awb;
+          for (let i = c.messages.length - 1; i >= 0; i--) {
+            const [, who, raw] = c.messages[i];
+            if (who === "agent" && raw.includes(" — ")) {
+              const lead = raw.split(" — ")[0];
+              const slotMatch = lead.match(/^(\d{4}-\d\d-\d\d) (\S+)$/);
+              summaryLine = slotMatch
+                ? dayLabel(new Date(slotMatch[1])) + " · " + slotMatch[2] + " IST"
+                : lead;
+              break;
+            }
+          }
+          const bodyEl = make("div", "", "successBody");
+          bodyEl.append(make("strong", titleText), make("span", summaryLine));
+          card.append(badge, bodyEl);
+          messages.push(card);
         }
         feed.replaceChildren(...messages);
 

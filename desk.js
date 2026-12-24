@@ -950,8 +950,23 @@ document.addEventListener("click", (e) => {
     toggleInspector(false);
   }
 });
+const searchHint = $("searchHint");
+if (searchHint && !/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
+  searchHint.textContent = "Ctrl K";
+}
+function focusShipmentSearch() {
+  switchView("desk");
+  document.body.classList.remove("open", "detailsOpen");
+  $("query").focus();
+  $("query").select();
+}
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    focusShipmentSearch();
+    return;
+  }
   if (e.key === "Escape" && document.body.classList.contains("detailsOpen")) {
     toggleInspector(false);
     return;
@@ -964,8 +979,7 @@ document.addEventListener("keydown", (e) => {
     !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
   ) {
     e.preventDefault();
-    switchView("desk");
-    $("query").focus();
+    focusShipmentSearch();
   }
 });
 

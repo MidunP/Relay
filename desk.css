@@ -1,6 +1,6 @@
-/* Single locked light theme — Apple HIG inspired (macOS / iOS clarity & restraint) */
+/* Apple HIG inspired system light & dark theme */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #ffffff;
   --sidebar: #f5f5f7;
   --grouped: #f5f5f7;
@@ -8,6 +8,10 @@
   --fill: #e8e8ed;
   --fill-hover: #dcdce2;
   --bubble-in: #e9e9eb;
+  --desk-bubble: #eaf3ff;
+  --header-glass: rgba(255, 255, 255, 0.88);
+  --composer-glass: rgba(255, 255, 255, 0.94);
+  --hover-row: rgba(0, 0, 0, 0.04);
   --hairline: rgba(0, 0, 0, 0.08);
   --hairline-strong: rgba(0, 0, 0, 0.14);
   --ink: #1d1d1f;
@@ -15,13 +19,19 @@
   --tertiary: #6e6e73;
   --blue: #0066cc;
   --blue-hover: #0055b3;
+  --blue-ink: #0066cc;
   --blue-soft: rgba(0, 102, 204, 0.1);
   --green: #18794e;
+  --green-solid: #18794e;
   --green-dot: #34c759;
   --orange: #b25000;
   --orange-dot: #ff9500;
   --red: #c41e1e;
+  --red-solid: #c41e1e;
   --red-dot: #ff3b30;
+  --danger-tint: rgba(196, 30, 30, 0.11);
+  --warn-tint: rgba(178, 80, 0, 0.12);
+  --success-tint: rgba(24, 121, 78, 0.12);
   --disabled-bg: #e5e5ea;
   --disabled-ink: #5c5c60;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -32,6 +42,47 @@
   --r-lg: 18px;
   --r-pill: 999px;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --sidebar: #181a20;
+    --grouped: #16181e;
+    --elevated: #22252e;
+    --fill: #2c303b;
+    --fill-hover: #3a3f4d;
+    --bubble-in: #262933;
+    --desk-bubble: #1b2a40;
+    --header-glass: rgba(15, 17, 21, 0.88);
+    --composer-glass: rgba(15, 17, 21, 0.94);
+    --hover-row: rgba(255, 255, 255, 0.06);
+    --hairline: rgba(255, 255, 255, 0.1);
+    --hairline-strong: rgba(255, 255, 255, 0.18);
+    --ink: #f5f5f7;
+    --secondary: #c7c7cc;
+    --tertiary: #a1a1aa;
+    --blue: #0a66d6;
+    --blue-hover: #0055b3;
+    --blue-ink: #6cb4ff;
+    --blue-soft: rgba(108, 180, 255, 0.16);
+    --green: #4ade80;
+    --green-solid: #15803d;
+    --green-dot: #34c759;
+    --orange: #fbbf24;
+    --orange-dot: #ff9500;
+    --red: #ff7b7b;
+    --red-solid: #c41e1e;
+    --red-dot: #ff453a;
+    --danger-tint: rgba(255, 107, 107, 0.16);
+    --warn-tint: rgba(251, 191, 36, 0.16);
+    --success-tint: rgba(74, 222, 128, 0.16);
+    --disabled-bg: #2a2e38;
+    --disabled-ink: #a1a1aa;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.32);
+    --shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
 }
 
 * {
@@ -160,7 +211,7 @@ kbd {
   padding: 9px 18px;
   border-radius: var(--r-pill);
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
@@ -205,7 +256,7 @@ kbd {
   height: 28px;
   border-radius: 8px;
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
   display: grid;
   place-items: center;
 }
@@ -248,10 +299,9 @@ kbd {
   background: var(--fill);
   color: var(--ink);
 }
-.iconBtn.on,
-.iconBtn[aria-expanded="true"].accentToggle {
+.iconBtn.on {
   background: var(--blue-soft);
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .iconBtn.accentBtn {
   background: var(--blue);
@@ -337,7 +387,7 @@ select {
 .textBtn {
   padding: 0 8px;
   height: 32px;
-  color: var(--blue);
+  color: var(--blue-ink);
   font-size: 12px;
   font-weight: 500;
 }
@@ -370,7 +420,7 @@ select {
 }
 .filterPills button[aria-pressed="true"] {
   background: var(--ink);
-  color: #ffffff;
+  color: var(--bg);
 }
 .filterPills button span {
   opacity: 0.85;
@@ -404,7 +454,7 @@ select {
   font-weight: 400;
 }
 .item:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--hover-row);
 }
 .item.chosen {
   background: var(--elevated);
@@ -492,7 +542,7 @@ select {
 }
 .itemStatusText.active,
 .itemStatusText.human {
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .queueEmpty {
   padding: 28px 16px;
@@ -600,7 +650,7 @@ article {
   gap: 12px;
   min-height: 60px;
   padding: 10px 22px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--header-glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--hairline);
@@ -735,21 +785,16 @@ article {
   font-weight: 600;
 }
 .trackStep.done.tmsAck .stepDot {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--green-solid);
+  background: var(--green-solid);
 }
 .trackStep.current {
-  color: var(--blue);
+  color: var(--blue-ink);
   font-weight: 600;
 }
 .trackStep.current .stepDot {
-  border-color: var(--blue);
+  border-color: var(--blue-ink);
   box-shadow: 0 0 0 3px var(--blue-soft);
-}
-.trackStep.stopped .stepDot {
-  border-color: var(--red-dot);
-  background: var(--red-dot);
-  color: #ffffff;
 }
 .trackStep.done.justAcked .stepDot {
   animation: ackPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
@@ -782,16 +827,16 @@ article {
   color: var(--secondary);
 }
 .trackBadge.danger {
-  background: rgba(196, 30, 30, 0.11);
+  background: var(--danger-tint);
   color: var(--red);
 }
 .trackBadge.warn {
-  background: rgba(178, 80, 0, 0.12);
+  background: var(--warn-tint);
   color: var(--orange);
 }
 .trackBadge.info {
   background: var(--blue-soft);
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .trackCompactLabel {
   display: none;
@@ -874,7 +919,7 @@ article {
   color: #ffffff;
 }
 .message.desk .bubble {
-  background: #eaf3ff;
+  background: var(--desk-bubble);
   color: var(--ink);
 }
 
@@ -902,7 +947,7 @@ article {
 .calendar small {
   display: block;
   padding: 2px 0;
-  background: var(--red);
+  background: var(--red-solid);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -932,7 +977,7 @@ article {
 .composerDock {
   padding: 10px 24px 16px;
   border-top: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--composer-glass);
   flex-shrink: 0;
 }
 .composerInner {
@@ -953,7 +998,7 @@ article {
   color: var(--orange);
 }
 .composerDock.humanMode .roleLine {
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .quickChips {
   display: flex;
@@ -978,8 +1023,8 @@ article {
 }
 .quickChips button:first-child {
   background: var(--blue-soft);
-  border-color: rgba(0, 102, 204, 0.22);
-  color: var(--blue);
+  border-color: rgba(108, 180, 255, 0.3);
+  color: var(--blue-ink);
 }
 
 .capsuleForm {
@@ -1431,14 +1476,14 @@ article {
 .costReadout {
   padding: 6px 14px;
   border-radius: var(--r-pill);
-  background: rgba(52, 199, 89, 0.14);
+  background: var(--success-tint);
   color: var(--green);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .costReadout.over {
-  background: rgba(255, 59, 48, 0.12);
+  background: var(--danger-tint);
   color: var(--red);
 }
 .costInputRow {
@@ -1655,5 +1700,9 @@ dialog::backdrop {
   }
   .barVal {
     display: none;
+  }
+  .funnelRow {
+    grid-template-columns: 112px minmax(0, 1fr) 92px;
+    gap: 8px;
   }
 }
