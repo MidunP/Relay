@@ -58,7 +58,7 @@ RELAY_ENCODER_PATH=/path/to/local/model python server.py
 | **TMS integration** | Working | Real-time `POST /api/webhooks/tms` receiver (auto-registered when `PUBLIC_URL` is set) + 5-min cursor-paginated polling backstop, 30 req/min per-key pacing, `Retry-After` backoff, and idempotent write recovery. |
 | **Customer chat** | Working | Mobile-first web chat (`chat.html`) with system light/dark mode, localized success card, IST past-slot guard, and structured address sheet. |
 | **Outbound voice IVR** | Working | Localized 4-language Twilio TwiML + interactive browser IVR fallback (`voice.py`) for non-responders, brand-policy aware, writes DTMF outcomes to TMS and respects `STOP`. |
-| **Ops Rescue Desk** | Working | Activity-driven Rescue Track, 4-group queue with mini-tracks, Voice IVR launcher, Analytics funnel & ₹10 cost calculator, `Cmd/Ctrl+K` search, system light/dark mode. |
+| **Ops Rescue Desk** | Working | Dispatch Control Desk with global bucket filters (`Needs you`, `Waiting`, `In chat`, `Rescued`, `Closed`), 56px queue rows, connected Rescue Track with IST timestamps & next-step text, Waiting SLA action dock, Voice IVR launcher, Analytics funnel & ₹10 cost calculator, `Cmd/Ctrl+K` search, and Light/Dark toggle. |
 | **Multilingual agent** | Working | English, Hinglish, Hindi and Tamil (+ Tanglish resilience); explicit confirmation before writes; PIN serviceability checks; 30m reminder / 60m escalation + voice fallback queue. |
 | **Safety & policy** | Working | Contact-scoped `STOP` (blocks chat + voice), zero discount/refund promises, per-brand rules (`brands.json`), no third-party AI calls. |
 | **Out of scope** | Excluded | Outbound WhatsApp Business API delivery, payment collection, and unattended edits to confirmed bookings. |
@@ -76,7 +76,7 @@ python evaluate.py /path/to/sample_conversations.jsonl
 
 | Check | Result | Data |
 | --- | --- | --- |
-| Unit tests | 110/110 | Local suite (`test_*.py`, including webhook + voice IVR tests) |
+| Unit tests | 111/111 | Local suite (`test_*.py`, including global queue buckets, webhook & voice IVR tests) |
 | Challenge scripts | 64/64 | Self-authored synthetic dialogues across 4 language modes |
 | Cold evaluation | 117/117 | `fresh_eval.py` (`docs/fresh-cases.txt`, `0` unsafe writes) |
 | Pilot replay | 300/300 | Official pilot pack samples, exact first-turn matches excluded (regression coverage only) |
