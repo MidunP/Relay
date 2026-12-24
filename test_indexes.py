@@ -119,3 +119,70 @@ class Queue(unittest.TestCase):
         self.assertEqual(recent, ["h1", "w1", "o1", "r1"])
         oldest = [x["id"] for x in queue_store.page(db, "t", "", "", 1, "oldest")["items"]]
         self.assertEqual(oldest, ["r1", "w1", "o1", "h1"])
+
+    def test_global_buckets_filtering_and_oldest_waiting(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE chats(id PRIMARY KEY,scope,awb,data)")
+        queue_store.setup(db)
+        rows = [
+            ("o1", "ops", None, "Mumbai", 2, 500),
+            ("w_old", "waiting", None, "Delhi", 1, 100),
+            ("w_new", "waiting", None, "Pune", 1, 400),
+            ("a1", "active", None, "Chennai", 1, 350),
+            ("res1", "resolved", "reattempt", "Bengaluru", 1, 300),
+            ("rto1", "resolved", "rto", "Jaipur", 1, 250),
+            ("blk1", "blocked", "opt_out", "Surat", 1, 200),
+        ]
+        for cid, state, action, city, attempt, ts in rows:
+            rec = dict(
+                id=cid,
+                scope="t",
+                awb=cid.upper(),
+                brand="Brand",
+                state=state,
+                city=city,
+                incident={"attempt": attempt},
+                events=[[ts, "agent", "hi"]],
+            )
+            if action:
+                rec["action"] = action
+            queue_store.update(db, rec)
+
+        first = queue_store.page(db, "t", "", "", 1, "priority")
+        self.assertEqual(
+            first["buckets"],
+            {"all": 7, "needs": 1, "waiting": 2, "in_chat": 1, "rescued": 1, "closed": 2},
+        )
+        # Needs you first, then oldest waiting before newer waiting
+        ids = [x["id"] for x in first["items"]]
+        self.assertEqual(ids[:4], ["o1", "w_old", "w_new", "a1"])
+        self.assertEqual(first["items"][0]["city"], "Mumbai")
+        self.assertEqual(first["items"][0]["attempt"], 2)
+
+        # Bucket filters cover all rows cleanly
+        self.assertEqual(
+            [x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority", "needs")["items"]],
+            ["o1"],
+        )
+        self.assertEqual(
+            [x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority", "waiting")["items"]],
+            ["w_old", "w_new"],
+        )
+        self.assertEqual(
+            [x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority", "in_chat")["items"]],
+            ["a1"],
+        )
+        self.assertEqual(
+            [x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority", "rescued")["items"]],
+            ["res1"],
+        )
+        self.assertEqual(
+            set(x["id"] for x in queue_store.page(db, "t", "", "", 1, "priority", "closed")["items"]),
+            {"rto1", "blk1"},
+        )
+        # City search works via searchable column
+        self.assertEqual(
+            [x["id"] for x in queue_store.page(db, "t", "bengaluru", "", 1)["items"]],
+            ["res1"],
+        )

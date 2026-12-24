@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 
-const states = {
+const STATES = {
   waiting: "Waiting",
   active: "In chat",
   ops: "Needs review",
@@ -12,29 +12,37 @@ const states = {
   blocked: "Opted out",
   closed: "Closed",
 };
-const reasons = {
+const REASONS = {
   ADDRESS_ISSUE: "Address issue",
   CUSTOMER_NOT_REACHABLE: "Unreachable",
   FUTURE_DELIVERY_REQUESTED: "Later delivery",
   CUSTOMER_REFUSED: "Order refused",
   COD_NOT_READY: "Cash unavailable",
 };
-const actions = {
+const ACTIONS = {
   reattempt: "Reschedule",
   address_update: "Address change",
   prepaid: "Prepaid",
   rto: "Return",
   opt_out: "Opt-out",
 };
-const languages = { en: "English", ta: "Tamil", hi: "Hindi", hinglish: "Hinglish" };
-const clock = new Intl.DateTimeFormat("en-IN", {
+const LANGUAGES = { en: "English", ta: "Tamil", hi: "Hindi", hinglish: "Hinglish" };
+const TRACK_STEPS = ["Failed", "Contacted", "Replied", "Confirmed", "Written to TMS"];
+
+const clockFull = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
   hour: "numeric",
   minute: "2-digit",
   timeZone: "Asia/Kolkata",
 });
-const stamp = (ts) => clock.format(new Date(ts * 1000)) + " IST";
+const clockShort = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+const stamp = (ts) => clockFull.format(new Date(ts * 1000)) + " IST";
+const shortTime = (ts) => clockShort.format(new Date(ts * 1000));
 
 function ago(ts) {
   if (!ts) return "";
@@ -46,20 +54,75 @@ function ago(ts) {
   return Math.floor(hrs / 24) + "d";
 }
 
-let page = 1,
-  sequence = 0,
-  current = null,
-  busy = false,
-  timer,
-  totals = {},
-  selectedMetric = 2,
-  signature = "",
-  lastQueue = "",
-  lastStats = "",
-  inspectorPinned = true;
+function durationShort(secs) {
+  const mins = Math.max(1, Math.round(Math.abs(secs) / 60));
+  if (mins < 60) return mins + "m";
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? h + "h " + m + "m" : h + "h";
+}
+
+// Theme toggle: default light, persisted in localStorage
+const THEME_KEY = "relay_theme";
+const SESSION_KEY = "relay_v2_session";
+
+function applyTheme(theme) {
+  const mode = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = mode;
+  const btn = $("themeToggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(mode === "dark"));
+    btn.setAttribute("aria-label", mode === "dark" ? "Switch to light theme" : "Switch to dark theme");
+    btn.replaceChildren(icon(mode === "dark" ? "sun" : "moon"));
+  }
+}
+
+// Restore page & selection ONLY on reload; open fresh visits on page 1
+function initialSession() {
+  try {
+    const nav = performance.getEntriesByType?.("navigation")?.[0];
+    if (nav && nav.type === "reload") {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+      if (saved && typeof saved === "object") return saved;
+    }
+  } catch {}
+  return { page: 1, bucket: "", sort: "priority", q: "", selectedId: null };
+}
+
+function saveSession() {
+  try {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        page,
+        bucket: activeBucket,
+        sort: $("sort").value,
+        q: $("query").value,
+        selectedId: current?.id || null,
+      }),
+    );
+  } catch {}
+}
+
+const init = initialSession();
+let page = Math.max(1, Number(init.page) || 1);
+let activeBucket = init.bucket || "";
+let initialSelectedId = init.selectedId || null;
+let sequence = 0;
+let current = null;
+let busy = false;
+let timer;
+let totals = {};
+let selectedMetric = 2;
+let signature = "";
+let lastQueue = "";
+let lastStats = "";
+let detailsPinned = true;
+let queueButtons = [];
 const ackAnimated = new Set();
 
-for (const [key, label] of Object.entries(states)) $("filter").add(new Option(label, key));
+$("query").value = init.q || "";
+$("sort").value = init.sort || "priority";
 
 // Customer text and TMS fields always enter the DOM as text nodes.
 function node(tag, text = "", style = "") {
@@ -69,11 +132,10 @@ function node(tag, text = "", style = "") {
   return el;
 }
 
-const paths = {
+const PATHS = {
   help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2.9-1.2 1.8m0 3v.2",
   refresh: "M21 4v6h-6M3 20v-6h6M20.5 10A9 9 0 0 0 4.5 7.5M3.5 14a9 9 0 0 0 16 2.5",
   plus: "M12 5v14M5 12h14",
-  filter: "M4 6h16M7 12h10M10 18h4",
   search: "M16.5 10.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0zm-1.2 4.8L20 20",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
@@ -86,18 +148,40 @@ const paths = {
   check: "M5 13l4 4L19 7",
   phone: "M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11.2 19a19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z",
   volume: "M11 5L6 9H2v6h4l5 4V5zm4.5 3.5a5 5 0 0 1 0 7m2.8-9.8a9 9 0 0 1 0 12.6",
+  sun: "M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z",
+  user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
 };
+
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "ic");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("viewBox", "0 0 24 24");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", paths[name] || paths.help);
+  path.setAttribute("d", PATHS[name] || PATHS.help);
   svg.append(path);
   return svg;
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+
+try {
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
+} catch {
+  applyTheme("light");
+}
+$("themeToggle").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {}
+};
+
+const searchHint = $("searchHint");
+if (searchHint && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
+  searchHint.textContent = "⌘K";
+}
 
 /* View Switching: Desk vs Analytics */
 function switchView(view) {
@@ -108,12 +192,33 @@ function switchView(view) {
   $("analyticsTab").classList.toggle("selected", isAnalytics);
   $("deskTab").setAttribute("aria-selected", String(!isAnalytics));
   $("analyticsTab").setAttribute("aria-selected", String(isAnalytics));
-  document.body.classList.toggle("analyticsOpen", isAnalytics);
   if (isAnalytics) document.body.classList.remove("open", "detailsOpen");
 }
 $("deskTab").onclick = () => switchView("desk");
 $("analyticsTab").onclick = () => switchView("analytics");
 $("backToDesk").onclick = () => switchView("desk");
+
+/* Waiting urgency helper: waiting is neutral grey unless reminder (30m) or escalation (60m) is due */
+function waitingUrgency(item) {
+  if (item.state !== "waiting") return null;
+  const ageSec = Date.now() / 1000 - (item.opened || item.updated || 0);
+  if (ageSec >= 3600) return { cls: "warn", label: "Escalate due" };
+  if (ageSec >= 1800 && !item.reminded) return { cls: "warn", label: "Reminder due" };
+  return null;
+}
+
+function rowTone(item) {
+  if (item.state === "ops") return { cls: "urgent", label: "Needs review", dot: true };
+  if (item.state === "review") return { cls: "warn", label: "Check TMS", dot: true };
+  if (item.state === "human") return { cls: "info", label: "Desk owned", dot: true };
+  if (item.state === "waiting") {
+    const due = waitingUrgency(item);
+    return due
+      ? { cls: due.cls, label: due.label, dot: true }
+      : { cls: "", label: "Waiting", dot: false };
+  }
+  return { cls: "", label: STATES[item.state] || item.state, dot: false };
+}
 
 /* Cost Calculator */
 function updateCost() {
@@ -130,13 +235,7 @@ function updateCost() {
 }
 $("spend").oninput = updateCost;
 
-const tickLabel = (ts) =>
-  new Date(ts * 1000).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  });
-
+/* Analytics Rendering */
 const METRIC_META = [
   { label: "Contacted", suffix: "", title: "Customers contacted" },
   { label: "Resolved", suffix: "", title: "Confirmed outcomes" },
@@ -168,7 +267,6 @@ function renderBarChart(a) {
     $("chartReading").textContent = "Intervals appear once shipments span at least one minute.";
     return;
   }
-
   const values = a.series.map((row) => row[selectedMetric]);
   const numeric = values.filter((v) => v != null);
   const max =
@@ -183,7 +281,7 @@ function renderBarChart(a) {
             month: "short",
             timeZone: "Asia/Kolkata",
           })
-      : tickLabel;
+      : shortTime;
 
   for (const i of [0, 3, 6, 9, 12]) ticks.append(node("span", fmt(timeAt(i))));
 
@@ -191,12 +289,10 @@ function renderBarChart(a) {
   function selectCol(col) {
     if (activeCol) activeCol.classList.remove("current");
     activeCol = col;
-    if (col) {
-      col.classList.add("current");
-      $("chartReading").textContent = col.dataset.reading;
-    } else {
-      $("chartReading").textContent = "Hover or focus any interval · IST";
-    }
+    $("chartReading").textContent = col
+      ? col.dataset.reading
+      : "Hover or focus any interval · IST";
+    if (col) col.classList.add("current");
   }
 
   a.series.forEach(([contacts, resolved, rate, minutes], i) => {
@@ -274,7 +370,6 @@ function metrics(m, a) {
   if (lastStats === key) return;
   totals = m;
   updateCost();
-
   const rateText = m.contacts ? +((100 * m.rescued) / m.contacts).toFixed(1) + "%" : "—";
   const medianText = m.median == null ? "—" : m.median + " min";
   const cards = [
@@ -294,11 +389,10 @@ function metrics(m, a) {
     m.contacts && a.start
       ? m.contacts + " contacts · " + stamp(a.start) + " – " + stamp(a.end)
       : m.contacts + " contacts";
-
   renderFunnel(m, a);
   renderBarChart(a);
-  renderBreakdown($("statusBreakdown"), a.states, states);
-  renderBreakdown($("reasonBreakdown"), a.reasons, reasons);
+  renderBreakdown($("statusBreakdown"), a.states, STATES);
+  renderBreakdown($("reasonBreakdown"), a.reasons, REASONS);
 
   const tableWrap = $("bucketTableWrap");
   tableWrap.replaceChildren();
@@ -333,69 +427,26 @@ function openConversation() {
   }
 }
 
-const QUEUE_GROUPS = [
-  { id: "needs", label: "Needs you" },
-  { id: "progress", label: "In progress" },
-  { id: "rescued", label: "Rescued" },
-  { id: "closed", label: "Closed" },
-];
-
-function queueGroup(c) {
-  if (c.state === "ops" || c.state === "review" || c.state === "human") return "needs";
-  if (c.state === "active" || c.state === "waiting" || c.state === "payment_pending") return "progress";
-  if (c.state === "resolved" && (c.action === "reattempt" || c.action === "address_update")) return "rescued";
-  return "closed";
+/* Global Bucket Bar & Compact 56px Queue */
+function renderBuckets(b) {
+  if (!b) return;
+  for (const id of ["needs", "waiting", "in_chat", "rescued", "closed"]) {
+    const el = $("cnt-" + id);
+    if (el) el.textContent = String(b[id] ?? 0);
+  }
+  document.querySelectorAll("#buckets .bucketBtn").forEach((btn) => {
+    const k = btn.dataset.bucket;
+    btn.setAttribute("aria-pressed", String(activeBucket === k));
+    btn.classList.toggle("urgent", k === "needs" && (b.needs || 0) > 0);
+  });
+  const filtered = Boolean(activeBucket || $("query").value.trim());
+  $("clearFilters").hidden = !filtered;
 }
 
-function miniTrackFor(c) {
-  // Derive 5-step progress honestly from /api/list summary fields (state + action).
-  const bar = node("span", "", "miniTrack");
-  bar.setAttribute("aria-hidden", "true");
-  let filled = 2;
-  let stopAt = -1;
-  let stopTone = "stop";
-  let complete = false;
-  if (c.state === "resolved" || c.state === "payment_pending") {
-    filled = 5;
-    complete = c.state === "resolved" && c.action !== "rto";
-  } else if (c.state === "active") {
-    filled = 3;
-  } else if (c.state === "waiting") {
-    filled = 2;
-  } else if (c.state === "human") {
-    filled = 3;
-    stopAt = 3;
-    stopTone = "warn";
-  } else if (c.state === "review") {
-    filled = 4;
-    stopAt = 4;
-    stopTone = "warn";
-  } else if (c.state === "ops") {
-    filled = c.action === "no_reply" ? 2 : 3;
-    stopAt = filled;
-    stopTone = "stop";
-  } else if (c.state === "blocked" || c.state === "closed") {
-    filled = c.state === "blocked" ? 2 : 3;
-    stopAt = filled;
-    stopTone = "stop";
-  }
-  for (let i = 0; i < 5; i++) {
-    let cls = "";
-    if (i === stopAt) cls = stopTone;
-    else if (i < filled) cls = complete ? "ok" : "done";
-    bar.append(node("i", "", cls));
-  }
-  return bar;
-}
-
-function queue(data, chosen) {
+function renderQueue(data, chosen) {
   page = data.page;
-  const reviewCount = data.analytics.states.ops || 0;
-  const reviewing = $("filter").value === "ops";
-  $("count").textContent = String(data.total);
-  $("reviewQueue").replaceChildren("Needs review ", node("span", String(reviewCount)));
-  $("all").setAttribute("aria-pressed", String(!$("filter").value));
-  $("reviewQueue").setAttribute("aria-pressed", String(reviewing));
+  renderBuckets(data.buckets);
+  $("queueSummary").textContent = data.total + " shipment" + (data.total === 1 ? "" : "s");
   $("mode").querySelector("span").textContent = data.simulation ? "Demo" : "Live TMS";
   $("environment").textContent =
     (data.simulation ? "Running on synthetic demo shipments. " : "Connected to live Dellivery TMS sandbox. ") +
@@ -408,65 +459,188 @@ function queue(data, chosen) {
 
   const key = JSON.stringify([data.items, chosen]);
   if (lastQueue === key) return;
-  const focus = document.activeElement?.dataset?.shipment;
+  const focusedId = document.activeElement?.dataset?.shipment;
 
-  // Bucket into the 4 operational groups while preserving current sort order inside each group.
-  const buckets = { needs: [], progress: [], rescued: [], closed: [] };
-  const buttons = [];
-  for (const c of data.items) {
-    const item = node("button", "", "item" + (chosen === c.id ? " chosen" : ""));
-    item.setAttribute("role", "listitem");
-    item.dataset.shipment = c.id;
-    item.setAttribute("aria-pressed", String(chosen === c.id));
+  queueButtons = data.items.map((item) => {
+    const btn = node("button", "", "qRow" + (chosen === item.id ? " chosen" : ""));
+    btn.type = "button";
+    btn.setAttribute("role", "option");
+    btn.setAttribute("aria-selected", String(chosen === item.id));
+    btn.dataset.shipment = item.id;
 
-    const top = node("div", "", "itemTop");
-    const brandWrap = node("span", "", "itemBrand");
-    brandWrap.append(node("i", "", "dot " + c.state), node("b", c.brand));
-    top.append(brandWrap, node("span", ago(c.updated), "itemAge"));
-
-    const sub = node("div", "", "itemSub");
-    sub.append(
-      node("span", (reasons[c.reason] || c.reason) + " · " + c.awb),
-      node("span", states[c.state] || c.state, "itemStatusText " + c.state),
+    const tone = rowTone(item);
+    const top = node("div", "", "qRowTop");
+    const brandWrap = node("span", "", "qBrandWrap");
+    if (tone.dot) brandWrap.append(node("i", "", "dot " + tone.cls));
+    brandWrap.append(
+      node("span", item.brand, "qBrand"),
+      node("span", "#" + (item.attempt || 1), "qAttempt"),
     );
 
-    item.append(top, sub, miniTrackFor(c));
-    item.onclick = async () => {
-      if (await load(c.id)) openConversation();
-    };
-    buckets[queueGroup(c)].push(item);
-  }
+    const statusWrap = node("span", "", "qStatusWrap");
+    statusWrap.append(
+      node("span", tone.label, "qState" + (tone.cls ? " " + tone.cls : "")),
+      node("span", ago(item.opened || item.updated), "qAge"),
+    );
+    top.append(brandWrap, statusWrap);
 
-  const fragment = [];
-  for (const grp of QUEUE_GROUPS) {
-    const list = buckets[grp.id];
-    if (!list.length) continue;
-    const head = node("div", grp.label, "groupHeading");
-    head.append(node("span", String(list.length)));
-    fragment.push(head, ...list);
-    buttons.push(...list);
-  }
+    const bottom = node("div", "", "qRowBottom");
+    const issueCity = (REASONS[item.reason] || item.reason) + (item.city ? " · " + item.city : "");
+    bottom.append(node("span", issueCity, "qSub"), node("span", item.awb, "qAwb"));
 
-  buttons.forEach((btn, idx) => {
-    btn.onkeydown = (e) => {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        buttons[idx + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
-      }
+    btn.append(top, bottom);
+    btn.onclick = async () => {
+      if (await load(item.id)) openConversation();
     };
+    return btn;
   });
 
   $("queue").replaceChildren(
-    ...(fragment.length ? fragment : [node("p", "No matching shipments", "queueEmpty")]),
+    ...(queueButtons.length ? queueButtons : [node("p", "No matching shipments", "queueEmpty")]),
   );
-  buttons.find((el) => el.dataset.shipment === focus)?.focus({ preventScroll: true });
+  queueButtons.find((el) => el.dataset.shipment === focusedId)?.focus({ preventScroll: true });
   lastQueue = key;
 }
 
-function evidence(c) {
-  const openedTs = c.events[0]?.[0];
-  $("slaBadge").textContent = openedTs ? ago(openedTs) + " ago" : "";
+/* Connected Rescue Track with Timestamps & Next-Step Guidance */
+function computeTrack(c) {
+  const ev = c.events || [];
+  const firstOf = (pred) => {
+    const hit = ev.find(pred);
+    return hit ? hit[0] : null;
+  };
+  const times = [
+    ev[0]?.[0] || null,
+    firstOf((e) => e[1] === "agent"),
+    firstOf((e) => e[1] === "customer"),
+    firstOf(
+      (e) => e[1] === "system" && e[2].startsWith("Requested ") && e[2] !== "Requested opt_out",
+    ),
+    firstOf(
+      (e) => e[1] === "system" && e[2].startsWith("Acknowledged ") && e[2] !== "Acknowledged opt_out",
+    ),
+  ];
+  const done = times.map((t) => t !== null);
+  let stopped = null;
+  if (c.state === "blocked") stopped = { label: "Opted out", tone: "urgent" };
+  else if (c.state === "ops") stopped = { label: "Needs review", tone: "urgent" };
+  else if (c.state === "review")
+    stopped = { label: c.retry ? "Retry pending" : "Check TMS", tone: "warn" };
+  else if (c.state === "closed") stopped = { label: "Closed", tone: "urgent" };
+  else if (c.state === "human") stopped = { label: "Desk owned", tone: "info" };
+  return { done, times, written: done[4], stopped };
+}
 
+function nextStepSummary(c, track) {
+  const opened = c.events[0]?.[0] || Date.now() / 1000;
+  const now = Date.now() / 1000;
+  const remTs = opened + 1800;
+  const escTs = opened + 3600;
+  if (c.state === "blocked") return { text: "Opted out — do not contact via chat or voice.", tone: "urgent" };
+  if (c.state === "resolved") return { text: "Written to TMS — no further operator action needed.", tone: "" };
+  if (c.state === "payment_pending")
+    return { text: "Prepaid link sent — awaiting customer payment completion.", tone: "" };
+  if (c.state === "closed") return { text: "Closed politely after customer refusal or abuse.", tone: "" };
+  if (c.state === "human")
+    return { text: "Operator owns chat — send a brand-approved reply below.", tone: "" };
+  if (c.state === "review")
+    return {
+      text: c.retry
+        ? "Retrying TMS write with same idempotency key — monitor Activity."
+        : "Verify carrier timeline before making another change.",
+      tone: "warn",
+    };
+  if (c.state === "ops")
+    return {
+      text:
+        c.action === "no_reply"
+          ? "No chat reply after reminder — place outbound voice call or take over."
+          : "Ops review needed — take over chat or place outbound voice call.",
+      tone: "urgent",
+    };
+  if (c.pending)
+    return {
+      text: "Awaiting explicit customer confirmation on " + (ACTIONS[c.pending] || c.pending) + ".",
+      tone: "",
+    };
+  if (c.state === "waiting") {
+    if (now >= escTs) return { text: "Escalation due now — place outbound voice call or take over.", tone: "warn" };
+    if (c.reminded)
+      return {
+        text: "Reminder sent · Escalation at " + shortTime(escTs) + " IST (in " + durationShort(escTs - now) + ").",
+        tone: "",
+      };
+    if (now >= remTs)
+      return {
+        text: "Reminder due now · Escalation at " + shortTime(escTs) + " IST.",
+        tone: "warn",
+      };
+    return {
+      text:
+        "Reminder at " +
+        shortTime(remTs) +
+        " IST (in " +
+        durationShort(remTs - now) +
+        ") · Escalation at " +
+        shortTime(escTs) +
+        " IST.",
+      tone: "",
+    };
+  }
+  return {
+    text: track.done[2] ? "Collecting customer preference before confirming." : "Waiting for first customer reply.",
+    tone: "",
+  };
+}
+
+function renderRescueTrack(c) {
+  const host = $("rescueTrack");
+  const track = computeTrack(c);
+  const rail = node("ol", "", "trackRail");
+  let lastDone = -1;
+  track.done.forEach((v, i) => {
+    if (v) lastDone = i;
+  });
+  const activeIdx =
+    track.stopped || track.written ? -1 : Math.min(lastDone + 1, TRACK_STEPS.length - 1);
+  const shouldPulse = track.written && !ackAnimated.has(c.id);
+  if (track.written) ackAnimated.add(c.id);
+
+  TRACK_STEPS.forEach((label, idx) => {
+    const isDone = track.done[idx];
+    const isCurrent = idx === activeIdx;
+    const isTms = idx === TRACK_STEPS.length - 1;
+    let cls = "trackNode";
+    if (isDone) cls += " done";
+    if (idx === lastDone && !track.written) cls += " lastDone";
+    if (isTms && isDone) cls += " tmsAck";
+    if (isTms && shouldPulse) cls += " justAcked";
+    if (isCurrent) cls += " current";
+    const li = node("li", "", cls);
+    if (isCurrent || (isTms && isDone && !track.stopped)) li.setAttribute("aria-current", "step");
+    const dot = node("span", "", "nodeDot");
+    dot.setAttribute("aria-hidden", "true");
+    li.append(
+      dot,
+      node("span", label, "nodeName"),
+      node("span", track.times[idx] ? shortTime(track.times[idx]) : "", "nodeTime"),
+    );
+    rail.append(li);
+  });
+
+  const next = nextStepSummary(c, track);
+  const footer = node("div", "", "trackFooter");
+  const nextEl = node("div", "", "nextStep" + (next.tone ? " " + next.tone : ""));
+  nextEl.append(node("strong", "Next step: "), document.createTextNode(next.text));
+  footer.append(nextEl);
+  if (track.stopped) {
+    footer.append(node("span", track.stopped.label, "trackBadge " + track.stopped.tone));
+  }
+  host.replaceChildren(rail, footer);
+}
+
+/* Right Details Panel — ONLY what header lacks (Waybill, Attempt, TMS Write, Brand Rules chips, Activity) */
+function renderDetails(c) {
   const copy = $("waybill");
   copy.replaceChildren(c.awb, icon("copy"));
   copy.onclick = async () => {
@@ -480,6 +654,7 @@ function evidence(c) {
       window.getSelection().addRange(range);
     }
   };
+  $("attemptChip").textContent = "Attempt #" + (c.incident?.attempt || 1);
 
   const ack = c.events.some((e) => e[1] === "system" && e[2].startsWith("Acknowledged"));
   const writeStatus = c.retry
@@ -490,44 +665,48 @@ function evidence(c) {
         ? [c.live ? "TMS acknowledged" : "Simulated ack", "ok"]
         : ["No write yet", ""];
 
-  const facts = node("dl");
-  for (const [label, value, cls] of [
-    ["Brand", c.brand, ""],
-    ["City", c.city || null, ""],
-    ["Issue", reasons[c.reason] || c.reason, ""],
-    ["Language", languages[c.lang] || c.lang, ""],
-    ["TMS Write", writeStatus[0], writeStatus[1]],
-    ["Attempt", c.incident?.attempt ? "#" + c.incident.attempt : null, ""],
-  ]) {
-    if (!value) continue;
-    const row = node("div", "", "factRow");
-    row.append(node("dt", label), node("dd", String(value), cls));
-    facts.append(row);
-  }
-  $("facts").replaceChildren(facts);
-
-  const policyCard = $("policyCard");
-  policyCard.replaceChildren(
-    node("h3", "Brand policy", "groupTitle"),
-    node("p", c.policy.tone + " tone · " + c.policy.languages.map((l) => languages[l]).join(", "), "policyLine"),
-    node("p", c.policy.actions.map((a) => actions[a]).join(" · ") || "Desk review only", "policyLine"),
+  const openedTs = c.events[0]?.[0];
+  const facts = [
+    ["TMS write", writeStatus[0], writeStatus[1]],
+    ["Opened", openedTs ? stamp(openedTs) : "—", ""],
+    ["Voice IVR", c.voice_called ? "Call placed" : c.voice_queued ? "Queued" : "Available", c.voice_queued ? "warn" : ""],
+  ];
+  const dl = $("detailFacts");
+  dl.replaceChildren(
+    ...facts.map(([k, v, cls]) => {
+      const row = node("div", "", "factRow");
+      row.append(node("dt", k), node("dd", v, cls));
+      return row;
+    }),
   );
+
+  const chips = [
+    node("span", c.policy.tone + " tone", "ruleChip tone"),
+    ...c.policy.languages.map((l) => node("span", LANGUAGES[l] || l, "ruleChip")),
+    ...(c.policy.actions.length
+      ? c.policy.actions.map((a) => node("span", ACTIONS[a] || a, "ruleChip"))
+      : [node("span", "Desk review only", "ruleChip")]),
+  ];
+  $("policyChips").replaceChildren(...chips);
+
+  const aiEl = $("aiNote");
   if (c.inference) {
     const label = c.inference.accepted ? c.inference.label.replaceAll("_", " ") : "No match";
-    policyCard.append(
-      node("p", "Local AI · " + label + " (" + c.inference.score.toFixed(2) + ")", "aiNote"),
-    );
+    aiEl.textContent = "Local AI · " + label + " (" + c.inference.score.toFixed(2) + ")";
+    aiEl.hidden = false;
+  } else {
+    aiEl.hidden = true;
   }
 
   const events = c.events
     .map(([ts, w, t], i) => {
       const isAck = w === "system" && t.startsWith("Acknowledged");
-      const isFail = w === "system" && Boolean(reasons[t]);
-      const isEsc = w === "system" && /review|rejected|exhausted|opt|manual/i.test(t);
+      const isFail = w === "system" && Boolean(REASONS[t]);
+      const isEsc = w === "system" && /review|rejected|exhausted|opt|manual|no reply/i.test(t);
       const label =
         w === "system"
-          ? reasons[t]
-            ? "Delivery failed · " + reasons[t]
+          ? REASONS[t]
+            ? "Delivery failed · " + REASONS[t]
             : t.replaceAll("_", " ")
           : w === "customer"
             ? "Customer replied"
@@ -536,7 +715,7 @@ function evidence(c) {
               : i === 1
                 ? "Opening message sent"
                 : c.pending && i === c.events.length - 1
-                  ? "Confirmation requested · " + actions[c.pending]
+                  ? "Confirmation requested · " + ACTIONS[c.pending]
                   : "Agent replied";
       const cls = isAck ? "success" : isEsc ? "danger" : isFail ? "warn" : "";
       const el = node("div", label, "event" + (cls ? " " + cls : ""));
@@ -548,10 +727,10 @@ function evidence(c) {
   for (const prior of [...(c.previous_attempts || [])].reverse()) {
     const archive = node("details");
     const title =
-      "Earlier attempt " +
-      (prior.incident.attempt || "") +
+      "Earlier attempt #" +
+      (prior.incident.attempt || 1) +
       " · " +
-      (prior.unverified ? "Verify write" : states[prior.state]);
+      (prior.unverified ? "Verify write" : STATES[prior.state]);
     archive.append(node("summary", title));
     for (const [ts, who, text] of prior.events) {
       const entry = node("div", who + " · " + text, "event");
@@ -563,192 +742,112 @@ function evidence(c) {
   $("history").replaceChildren(...events);
 }
 
-const TRACK_STEPS = ["Failed", "Contacted", "Replied", "Confirmed", "Written to TMS"];
+/* Header Primary Action Chooser — ONE primary button fitting the state */
+function applyHeaderActions(c) {
+  const chatBtn = $("headerChatBtn");
+  const voiceBtn = $("headerVoiceBtn");
+  const takeBtn = $("headerTakeBtn");
 
-function computeTrack(c) {
-  const ev = c.events || [];
-  const failed = ev.length > 0;
-  const contacted = ev.some((e) => e[1] === "agent");
-  const replied = ev.some((e) => e[1] === "customer");
-  const confirmed = ev.some(
-    (e) => e[1] === "system" && e[2].startsWith("Requested ") && e[2] !== "Requested opt_out",
-  );
-  const written = ev.some(
-    (e) => e[1] === "system" && e[2].startsWith("Acknowledged ") && e[2] !== "Acknowledged opt_out",
-  );
-  const done = [failed, contacted, replied, confirmed, written];
-  let stopped = null;
-  if (c.state === "blocked") stopped = { label: "Opted out", tone: "danger" };
-  else if (c.state === "ops") stopped = { label: "Needs review", tone: "danger" };
-  else if (c.state === "review") stopped = { label: c.retry ? "Retry pending" : "Check TMS", tone: "warn" };
-  else if (c.state === "closed") stopped = { label: "Closed", tone: "danger" };
-  else if (c.state === "human") stopped = { label: "Desk owned", tone: "info" };
-  return { done, written, stopped };
+  chatBtn.hidden = !c.chat;
+  if (c.chat) chatBtn.href = "/chat/" + c.chat;
+  else chatBtn.removeAttribute("href");
+
+  voiceBtn.disabled = !c.voice_eligible;
+  takeBtn.disabled = !["active", "waiting", "ops"].includes(c.state);
+
+  const opened = c.events[0]?.[0] || Date.now() / 1000;
+  const ageSec = Date.now() / 1000 - opened;
+  let primary = "chat";
+  if (c.state === "ops") primary = c.action === "no_reply" && c.voice_eligible ? "voice" : "take";
+  else if (c.state === "active") primary = "take";
+  else if (c.state === "waiting") primary = ageSec >= 1800 && c.voice_eligible ? "voice" : "chat";
+  else if (c.state === "human") primary = "chat";
+
+  chatBtn.className = primary === "chat" && !chatBtn.hidden ? "primaryBtn" : "ghostBtn";
+  voiceBtn.className = primary === "voice" && !voiceBtn.disabled ? "primaryBtn" : "ghostBtn";
+  takeBtn.className = primary === "take" && !takeBtn.disabled ? "primaryBtn" : "ghostBtn";
 }
 
-function renderRescueTrack(c) {
-  const host = $("rescueTrack");
-  const { done, written, stopped } = computeTrack(c);
-  const list = node("ol", "", "trackSteps");
-  let lastDone = -1;
-  done.forEach((v, i) => {
-    if (v) lastDone = i;
-  });
-  const activeIdx = stopped ? -1 : written ? -1 : Math.min(lastDone + 1, TRACK_STEPS.length - 1);
-  const shouldAnimateAck = written && !ackAnimated.has(c.id);
-  if (written) ackAnimated.add(c.id);
+/* Waiting / Empty / Escalated Chat Action Panel */
+function renderBottomDock(c) {
+  const hasCustomerReply = c.events.some((e) => e[1] === "customer");
+  const showWaitingCard =
+    c.state === "waiting" || c.state === "ops" || (!hasCustomerReply && c.state === "active");
+  const waitingCard = $("waitingCard");
+  waitingCard.hidden = !showWaitingCard;
 
-  TRACK_STEPS.forEach((label, idx) => {
-    const isDone = done[idx];
-    const isCurrent = idx === activeIdx;
-    const isTms = idx === TRACK_STEPS.length - 1;
-    let cls = "trackStep";
-    if (isDone) cls += " done";
-    if (isTms && isDone) cls += " tmsAck";
-    if (isTms && shouldAnimateAck) cls += " justAcked";
-    if (isCurrent) cls += " current";
-    const li = node("li", "", cls);
-    if (isCurrent || (isTms && isDone && !stopped)) li.setAttribute("aria-current", "step");
-    const dot = node("span", "", "stepDot");
-    dot.setAttribute("aria-hidden", "true");
-    const text = node("span", label, "trackStepText");
-    li.append(dot, text);
-    list.append(li);
-  });
+  if (showWaitingCard) {
+    const contactedEv = c.events.find((e) => e[1] === "agent") || c.events[0];
+    const openedTs = contactedEv ? contactedEv[0] : Date.now() / 1000;
+    const now = Date.now() / 1000;
+    const remTs = openedTs + 1800;
+    const escTs = openedTs + 3600;
+    const reminderEv = c.events.filter((e) => e[1] === "agent")[1];
+    const isWaitingTimers = c.state === "waiting" || c.action === "no_reply";
 
-  const completedCount = done.filter(Boolean).length;
-  const compactText = stopped
-    ? stopped.label
-    : written
-      ? "Written to TMS"
-      : completedCount + "/5 · " + TRACK_STEPS[Math.max(0, lastDone)];
-  const compactTone = stopped ? stopped.tone : written ? "ok" : "";
-  const compact = node(
-    "span",
-    compactText,
-    "trackCompactLabel" + (compactTone ? " " + compactTone : ""),
-  );
+    const cells = isWaitingTimers
+      ? [
+          ["Time since contact", ago(openedTs) + " ago · " + shortTime(openedTs) + " IST", ""],
+          [
+            "Reminder (+30m)",
+            reminderEv
+              ? "Sent " + shortTime(reminderEv[0]) + " IST"
+              : now >= remTs
+                ? "Due now (" + shortTime(remTs) + " IST)"
+                : shortTime(remTs) + " IST · in " + durationShort(remTs - now),
+            !reminderEv && now >= remTs ? "warn" : "",
+          ],
+          [
+            "Escalation (+60m)",
+            c.state === "ops"
+              ? "Escalated · No reply"
+              : now >= escTs
+                ? "Due now (" + shortTime(escTs) + " IST)"
+                : shortTime(escTs) + " IST · in " + durationShort(escTs - now),
+            c.state === "ops" ? "urgent" : now >= escTs ? "warn" : "",
+          ],
+        ]
+      : [
+          ["Time since contact", ago(openedTs) + " ago · " + shortTime(openedTs) + " IST", ""],
+          ["Status", "Escalated to ops desk", "urgent"],
+          ["Next action", "Take over chat or call customer", ""],
+        ];
 
-  const children = [list, compact];
-  if (stopped) {
-    children.push(node("span", stopped.label, "trackBadge " + stopped.tone));
-  }
-  host.replaceChildren(...children);
-}
-
-function conversation(c) {
-  const article = document.querySelector("article");
-  const inspector = document.querySelector(".inspector");
-  article.hidden = inspector.hidden = !c;
-  if (current?.revision !== c?.revision || current?.id !== c?.id) $("msg").value = "";
-  const feed = $("feed");
-  const position = feed.scrollTop;
-  const follow = busy || current?.id !== c?.id || feed.scrollHeight - position - feed.clientHeight < 48;
-  current = c;
-  if (!c) {
-    document.body.classList.remove("open", "detailsOpen");
-    signature = "";
-    return;
-  }
-  const next = JSON.stringify(c);
-  if (next === signature) return;
-  signature = next;
-
-  $("title").textContent = c.brand;
-  $("headerStatus").replaceChildren(
-    node("i", "", "dot " + c.state),
-    node("span", states[c.state] || c.state),
-  );
-  $("reason").textContent =
-    c.awb +
-    " · " +
-    (reasons[c.reason] || c.reason) +
-    " · " +
-    (languages[c.lang] || c.lang) +
-    (c.city ? " · " + c.city : "");
-  $("link").hidden = !c.chat;
-  if (c.chat) $("link").href = "/chat/" + c.chat;
-  else $("link").removeAttribute("href");
-  $("voiceBtn").disabled = !c.voice_eligible;
-  $("voiceBtn").querySelector("span").textContent = c.voice_queued ? "Voice fallback" : "Voice call";
-  $("take").disabled = !["active", "waiting", "ops"].includes(c.state);
-
-  renderRescueTrack(c);
-  evidence(c);
-
-  const inner = node("div", "", "feedInner");
-  let day = "";
-  for (const [ts, w, t] of c.events) {
-    if (w === "system") continue;
-    const date = new Date(ts * 1000),
-      tz = { timeZone: "Asia/Kolkata" };
-    const label = date.toLocaleDateString("en-GB", {
-      ...tz,
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
-    if (label !== day) {
-      day = label;
-      inner.append(node("div", day, "day"));
-    }
-    const el = node("div", "", "message " + w);
-    const meta = node("div", "", "msgMeta");
-    meta.append(
-      node("strong", { agent: "Relay AI", desk: "Operator", customer: "Customer" }[w]),
-      node("time", date.toLocaleTimeString("en-GB", { ...tz, hour: "2-digit", minute: "2-digit" })),
+    $("slaStrip").replaceChildren(
+      ...cells.map(([label, val, cls]) => {
+        const cell = node("div", "", "slaCell" + (cls ? " " + cls : ""));
+        cell.append(node("span", label), node("strong", val));
+        return cell;
+      }),
     );
 
-    const prefix = c.brand + " · " + c.awb + " ";
-    let text = w === "agent" && t.startsWith(prefix) ? t.slice(prefix.length) : t;
-    if (w === "agent")
-      text = text.replace(
-        /^(\d{4}-\d\d-\d\d) (\S+) — /,
-        (_, iso, slot) =>
-          new Date(iso).toLocaleDateString("en-GB", {
-            ...tz,
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }) +
-          " · " +
-          slot +
-          "\n",
-      );
-    const bubble = node("div", text, "bubble");
-    if (w === "agent" && /^\d{4}-\d\d-\d\d \S+ — /.test(t)) {
-      const [when, ...rest] = text.split("\n");
-      const badge = node("span", "", "calendar");
-      const slotDate = new Date(t.slice(0, 10));
-      badge.append(
-        node("small", slotDate.toLocaleString("en-GB", { ...tz, month: "short" })),
-        node("b", String(slotDate.getUTCDate())),
-      );
-      badge.setAttribute("aria-hidden", "true");
-      const summary = node("div", "", "slot");
-      const desc = node("div");
-      const [dLabel, period] = when.split(" · ");
-      desc.append(node("strong", dLabel), node("span", period + " · IST"));
-      summary.append(badge, desc);
-      bubble.replaceChildren(summary, rest.join("\n"));
-    }
-    el.append(meta, bubble);
-    inner.append(el);
+    const wChat = $("waitChat");
+    wChat.hidden = !c.chat;
+    if (c.chat) wChat.href = "/chat/" + c.chat;
+    $("waitVoice").disabled = !c.voice_eligible;
+    $("waitTake").disabled = !["active", "waiting", "ops"].includes(c.state);
+
+    const preferTake = c.state === "ops" && c.action !== "no_reply";
+    const preferVoice = !preferTake && (c.state === "ops" || now >= remTs);
+    $("waitTake").className = preferTake ? "primaryBtn" : "ghostBtn";
+    $("waitVoice").className = preferVoice && c.voice_eligible ? "primaryBtn" : "ghostBtn";
+    wChat.className = !preferTake && !preferVoice && c.chat ? "primaryBtn" : "ghostBtn";
   }
-  $("feed").replaceChildren(inner);
 
   const human = c.state === "human";
   const simulate = !c.live && ["waiting", "active"].includes(c.state);
-  const bottom = $("bottomBar");
-  bottom.className = "composerDock" + (human ? " humanMode" : simulate ? " simMode" : "");
-  $("role").textContent = human
-    ? "Operator takeover active · choose an approved reply"
+  const actionDock = $("actionDock");
+  const showActionDock = human || simulate || !showWaitingCard;
+  actionDock.hidden = !showActionDock;
+
+  const role = $("role");
+  role.className = "roleLine" + (human ? " humanMode" : simulate ? " simMode" : "");
+  role.textContent = human
+    ? "Operator takeover active · choose an approved brand template"
     : simulate
-      ? "Simulator · reply as customer to test"
-      : c.live && ["waiting", "active", "ops"].includes(c.state)
-        ? (states[c.state] || c.state) + " · open Customer chat or click Take over"
-        : states[c.state] || c.state;
+      ? "Local demo simulator · send a customer reply to test"
+      : STATES[c.state] || c.state;
+
   $("compose").hidden = !simulate;
   $("tools").replaceChildren();
 
@@ -778,12 +877,127 @@ function conversation(c) {
   }
   for (const [value, label] of options) {
     const button = node("button", label);
+    button.type = "button";
     button.onclick = () => act(human ? "desk" : "messages", value);
     $("tools").append(button);
   }
-  feed.scrollTop = follow ? feed.scrollHeight : position;
 }
 
+/* Conversation Renderer */
+function renderConversation(c) {
+  const article = $("chatArticle");
+  const details = $("detailsPane");
+  article.hidden = details.hidden = !c;
+  if (current?.revision !== c?.revision || current?.id !== c?.id) $("msg").value = "";
+  const feed = $("feed");
+  const prevTop = feed.scrollTop;
+  const follow = busy || current?.id !== c?.id || feed.scrollHeight - prevTop - feed.clientHeight < 48;
+  current = c;
+  saveSession();
+  if (!c) {
+    document.body.classList.remove("open", "detailsOpen");
+    signature = "";
+    return;
+  }
+  const next = JSON.stringify(c);
+  if (next === signature) return;
+  signature = next;
+
+  $("title").textContent = c.brand;
+  const headerTone = rowTone({
+    state: c.state,
+    opened: c.events[0]?.[0],
+    updated: c.events[c.events.length - 1]?.[0],
+    reminded: c.reminded,
+  });
+  const pillCls =
+    c.state === "resolved"
+      ? "ok"
+      : headerTone.cls;
+  const hStatus = $("headerStatus");
+  hStatus.className = "statusPillSmall" + (pillCls ? " " + pillCls : "");
+  hStatus.replaceChildren(
+    ...(headerTone.dot ? [node("i", "", "dot " + headerTone.cls)] : []),
+    node("span", headerTone.label),
+  );
+  $("subtitle").textContent =
+    (REASONS[c.reason] || c.reason) +
+    (c.city ? " · " + c.city : "") +
+    " · " +
+    (LANGUAGES[c.lang] || c.lang);
+
+  applyHeaderActions(c);
+  renderRescueTrack(c);
+  renderDetails(c);
+  renderBottomDock(c);
+
+  const inner = $("feedInner");
+  const nodes = [];
+  let day = "";
+  const tz = { timeZone: "Asia/Kolkata" };
+  for (const [ts, w, t] of c.events) {
+    if (w === "system") continue;
+    const date = new Date(ts * 1000);
+    const label = date.toLocaleDateString("en-GB", {
+      ...tz,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    if (label !== day) {
+      day = label;
+      nodes.push(node("div", day, "day"));
+    }
+    const el = node("div", "", "message " + w);
+    const meta = node("div", "", "msgMeta");
+    meta.append(
+      node("strong", { agent: "Relay AI", desk: "Operator", customer: "Customer" }[w]),
+      node("time", shortTime(ts) + " IST"),
+    );
+
+    const prefix = c.brand + " · " + c.awb + " ";
+    let text = w === "agent" && t.startsWith(prefix) ? t.slice(prefix.length) : t;
+    if (w === "agent") {
+      text = text.replace(
+        /^(\d{4}-\d\d-\d\d) (\S+) — /,
+        (_, iso, slot) =>
+          new Date(iso).toLocaleDateString("en-GB", {
+            ...tz,
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }) +
+          " · " +
+          slot +
+          "\n",
+      );
+    }
+    const bubble = node("div", text, "bubble");
+    if (w === "agent" && /^\d{4}-\d\d-\d\d \S+ — /.test(t)) {
+      const [when, ...rest] = text.split("\n");
+      const badge = node("span", "", "calendar");
+      const slotDate = new Date(t.slice(0, 10));
+      badge.append(
+        node("small", slotDate.toLocaleString("en-GB", { ...tz, month: "short" })),
+        node("b", String(slotDate.getUTCDate())),
+      );
+      badge.setAttribute("aria-hidden", "true");
+      const summary = node("div", "", "slot");
+      const desc = node("div");
+      const [dLabel, period] = when.split(" · ");
+      desc.append(node("strong", dLabel), node("span", period + " · IST"));
+      summary.append(badge, desc);
+      bubble.replaceChildren(summary, rest.join("\n"));
+    }
+    el.append(meta, bubble);
+    nodes.push(el);
+  }
+  inner.replaceChildren(...nodes);
+  feed.scrollTop = follow ? feed.scrollHeight : prevTop;
+}
+
+/* API Helpers */
 async function request(path, body) {
   const response = await fetch(
     path,
@@ -795,7 +1009,7 @@ async function request(path, body) {
   return response.json();
 }
 
-async function load(want = current?.id) {
+async function load(want = current?.id || initialSelectedId) {
   const n = ++sequence;
   try {
     const data = await request(
@@ -803,29 +1017,27 @@ async function load(want = current?.id) {
         new URLSearchParams({
           page,
           q: $("query").value,
-          state: $("filter").value,
+          bucket: activeBucket,
           sort: $("sort").value,
         }),
     );
     if (n !== sequence) return;
+    initialSelectedId = null;
     const target = data.items.find((x) => x.id === want) || data.items[0];
     const detail = target ? await request("/api/conversations/" + target.id) : null;
     if (n !== sequence) return;
     metrics(data.metrics, data.analytics);
-    queue(data, target?.id);
-    conversation(detail);
-    $("sync").textContent = new Date().toLocaleTimeString("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    renderQueue(data, target?.id);
+    renderConversation(detail);
+    $("sync").textContent = shortTime(Date.now() / 1000);
     $("mode").classList.remove("offline");
-    $("deskSplit").inert = false;
+    $("workPane").inert = false;
     return detail?.id === want;
   } catch {
     if (n === sequence) {
       $("sync").textContent = "Offline";
       $("mode").classList.add("offline");
-      $("deskSplit").inert = true;
+      $("workPane").inert = true;
     }
   }
 }
@@ -836,18 +1048,17 @@ async function act(op, text) {
   const id = current.id;
   ++sequence;
   clearTimeout(timer);
-  $("deskSplit").inert = true;
+  $("workPane").inert = true;
   $("role").textContent = "Updating…";
   signature = "";
   $("notice").textContent = "";
   try {
     await request("/api/conversations/" + id + "/" + op, { text, revision: current.revision });
     if (current?.id === id) $("msg").value = "";
-    $("notice").textContent = "";
   } catch {
     $("notice").textContent = "Could not confirm. Check activity before retrying.";
   } finally {
-    await load();
+    await load(id);
     busy = false;
     if (!$("compose").hidden) $("msg").focus({ preventScroll: true });
   }
@@ -856,25 +1067,41 @@ async function act(op, text) {
 function flip(p) {
   page = p;
   $("queue").scrollTop = 0;
+  saveSession();
   load();
 }
 
-$("reviewQueue").onclick = () => {
-  const filter = $("filter");
-  filter.value = filter.value === "ops" ? "" : "ops";
+/* Bucket, Search, Sort & Paging Wiring */
+document.querySelectorAll("#buckets .bucketBtn").forEach((btn) => {
+  btn.onclick = () => {
+    const next = btn.dataset.bucket;
+    activeBucket = activeBucket === next ? "" : next;
+    flip(1);
+  };
+});
+
+$("clearFilters").onclick = $("reset").onclick = () => {
+  activeBucket = "";
   $("query").value = "";
-  $("filters").hidden = true;
-  $("filterbtn").setAttribute("aria-expanded", "false");
-  filter.dispatchEvent(new Event("change"));
+  $("sort").value = "priority";
+  flip(1);
 };
 $("prev").onclick = () => flip(page - 1);
 $("next").onclick = () => flip(page + 1);
-$("query").oninput = $("filter").onchange = $("sort").onchange = () => {
+$("query").oninput = $("sort").onchange = () => {
   clearTimeout(timer);
   timer = setTimeout(() => flip(1), 160);
 };
-$("take").onclick = () => act("takeover", "");
+$("refresh").onclick = () => load();
 
+/* Primary & Waiting Actions */
+$("headerTakeBtn").onclick = $("waitTake").onclick = () => act("takeover", "");
+$("compose").onsubmit = (e) => {
+  e.preventDefault();
+  act("messages", $("msg").value);
+};
+
+/* Voice IVR Dialog */
 let activeVoice = null;
 function stopSpeech() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
@@ -882,7 +1109,8 @@ function stopSpeech() {
 function speakPrompt(text, locale) {
   if (!("speechSynthesis" in window)) {
     $("voiceStatus").className = "voiceStatus";
-    $("voiceStatus").textContent = "Browser speech synthesis unavailable — read script or press keypad below.";
+    $("voiceStatus").textContent =
+      "Browser speech synthesis unavailable — read script or press keypad below.";
     return;
   }
   window.speechSynthesis.cancel();
@@ -916,7 +1144,7 @@ async function openVoiceCall() {
       " · " +
       target.awb +
       " · " +
-      (languages[target.lang] || target.lang) +
+      (LANGUAGES[target.lang] || target.lang) +
       " (" +
       res.locale +
       ")";
@@ -929,7 +1157,10 @@ async function openVoiceCall() {
       ...res.options.map((opt) => {
         const btn = node("button", "", "voiceKey");
         btn.type = "button";
-        btn.append(node("span", opt.digit, "voiceKeyNum"), node("span", opt.label, "voiceKeyText"));
+        btn.append(
+          node("span", opt.digit, "voiceKeyNum"),
+          node("span", opt.label, "voiceKeyText"),
+        );
         btn.onclick = async () => {
           keypad.querySelectorAll("button").forEach((b) => (b.disabled = true));
           $("voiceStatus").className = "voiceStatus";
@@ -938,7 +1169,7 @@ async function openVoiceCall() {
             const out = await request(res.gather_url, { digit: opt.digit });
             $("voiceStatus").className = "voiceStatus ok";
             $("voiceStatus").textContent =
-              "Key " + out.digit + " · " + out.spoken + " (" + (states[out.state] || out.state) + ")";
+              "Key " + out.digit + " · " + out.spoken + " (" + (STATES[out.state] || out.state) + ")";
             signature = "";
             await load(target.id);
           } catch {
@@ -959,11 +1190,9 @@ async function openVoiceCall() {
     busy = false;
   }
 }
-$("voiceBtn").onclick = openVoiceCall;
-$("compose").onsubmit = (e) => {
-  e.preventDefault();
-  act("messages", $("msg").value);
-};
+$("headerVoiceBtn").onclick = $("waitVoice").onclick = openVoiceCall;
+
+/* Demo Case & Guide Dialogs */
 $("new").onclick = () => $("dialog").showModal();
 $("cancel").onclick = () => $("dialog").close();
 $("create").onsubmit = async (e) => {
@@ -972,11 +1201,8 @@ $("create").onsubmit = async (e) => {
   busy = true;
   try {
     const c = await request("/api/demo", { scenario: $("scenario").value });
+    activeBucket = "";
     $("query").value = c.awb;
-    $("filter").value = "";
-    $("filterbtn").classList.remove("on");
-    $("filters").hidden = true;
-    $("filterbtn").setAttribute("aria-expanded", "false");
     page = 1;
     const loaded = await load(c.id);
     $("dialog").close();
@@ -988,88 +1214,110 @@ $("create").onsubmit = async (e) => {
     busy = false;
   }
 };
-
 $("help").onclick = $("mode").onclick = () => $("guide").showModal();
 document
   .querySelectorAll(".dismiss")
   .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
-$("refresh").onclick = () => load();
-$("filterbtn").onclick = () => {
-  $("filters").hidden = !$("filters").hidden;
-  $("filterbtn").setAttribute("aria-expanded", String(!$("filters").hidden));
-};
-$("filter").addEventListener("change", () =>
-  $("filterbtn").classList.toggle("on", !!$("filter").value),
-);
-$("all").onclick =
-  $("reset").onclick =
-  $("clear").onclick =
-    () => {
-      $("query").value = $("filter").value = "";
-      $("sort").value = "priority";
-      $("filterbtn").classList.remove("on");
-      $("filters").hidden = true;
-      $("filterbtn").setAttribute("aria-expanded", "false");
-      flip(1);
-    };
 
-function toggleInspector(force) {
-  const isCompact = matchMedia("(max-width:1180px)").matches;
+/* Details Panel Toggle (Collapsed below 1280px) */
+function toggleDetails(force) {
+  const isCompact = matchMedia("(max-width:1279px)").matches;
   if (isCompact) {
     const open = force ?? !document.body.classList.contains("detailsOpen");
     document.body.classList.toggle("detailsOpen", open);
     $("info").setAttribute("aria-expanded", String(open));
     if (open) $("closeInfo").focus();
   } else {
-    inspectorPinned = force ?? !inspectorPinned;
-    $("deskSplit").classList.toggle("inspectorHidden", !inspectorPinned);
-    $("info").setAttribute("aria-expanded", String(inspectorPinned));
+    detailsPinned = force ?? !detailsPinned;
+    $("deskView").classList.toggle("detailsHidden", !detailsPinned);
+    $("info").setAttribute("aria-expanded", String(detailsPinned));
   }
 }
 $("back").onclick = () => {
   document.body.classList.remove("open", "detailsOpen");
-  document.querySelector(".chosen")?.focus();
+  document.querySelector(".qRow.chosen")?.focus();
 };
-$("info").onclick = () => toggleInspector();
-$("closeInfo").onclick = () => toggleInspector(false);
-matchMedia("(max-width:1180px)").addEventListener("change", () => {
+$("info").onclick = () => toggleDetails();
+$("closeInfo").onclick = () => toggleDetails(false);
+matchMedia("(max-width:1279px)").addEventListener("change", () => {
   document.body.classList.remove("detailsOpen");
+  $("info").setAttribute(
+    "aria-expanded",
+    String(!matchMedia("(max-width:1279px)").matches && detailsPinned),
+  );
 });
 document.addEventListener("click", (e) => {
-  if (document.body.classList.contains("detailsOpen") && !e.target.closest(".inspector,#info")) {
-    toggleInspector(false);
+  if (document.body.classList.contains("detailsOpen") && !e.target.closest("#detailsPane,#info")) {
+    toggleDetails(false);
   }
 });
-const searchHint = $("searchHint");
-if (searchHint && !/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
-  searchHint.textContent = "Ctrl K";
-}
-function focusShipmentSearch() {
+
+/* Keyboard Navigation: Ctrl/Cmd+K, /, Up/Down, Enter to open, Esc to close */
+function focusSearch() {
   switchView("desk");
   document.body.classList.remove("open", "detailsOpen");
   $("query").focus();
   $("query").select();
 }
+
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector("dialog[open]")) return;
+  const openDialog = document.querySelector("dialog[open]");
+  if (openDialog) {
+    if (e.key === "Escape") openDialog.close();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    focusShipmentSearch();
+    focusSearch();
     return;
   }
-  if (e.key === "Escape" && document.body.classList.contains("detailsOpen")) {
-    toggleInspector(false);
+  if (e.key === "Escape") {
+    if (document.body.classList.contains("detailsOpen")) {
+      toggleDetails(false);
+      return;
+    }
+    if (document.body.classList.contains("open") && matchMedia("(max-width:760px)").matches) {
+      document.body.classList.remove("open");
+      document.querySelector(".qRow.chosen")?.focus();
+      return;
+    }
+    if (document.activeElement === $("query")) {
+      $("query").blur();
+    }
     return;
   }
+
+  const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+  if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !inInput) {
+    e.preventDefault();
+    focusSearch();
+    return;
+  }
+
   if (
-    e.key === "/" &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey &&
-    !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+    !inInput &&
+    !$("deskView").hidden &&
+    queueButtons.length &&
+    (e.key === "ArrowDown" || e.key === "ArrowUp")
   ) {
     e.preventDefault();
-    focusShipmentSearch();
+    const curFocus = queueButtons.indexOf(document.activeElement);
+    const curSelected = queueButtons.findIndex((b) => b.classList.contains("chosen"));
+    const base = curFocus >= 0 ? curFocus : curSelected >= 0 ? curSelected : 0;
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    const nextIdx = Math.min(queueButtons.length - 1, Math.max(0, base + step));
+    queueButtons[nextIdx].focus();
+    queueButtons[nextIdx].scrollIntoView({ block: "nearest" });
+    return;
+  }
+
+  if (
+    e.key === "Enter" &&
+    document.activeElement?.classList?.contains("qRow") &&
+    document.activeElement.dataset.shipment
+  ) {
+    e.preventDefault();
+    document.activeElement.click();
   }
 });
 

@@ -498,10 +498,11 @@ def desk(query):
     args = url.parse_qs(query)
     term = args.get("q", [""])[0].casefold()
     state = args.get("state", [""])[0]
+    bucket = args.get("bucket", [""])[0]
     sort = args.get("sort", ["priority"])[0]
     with lock:
         result = queue_store.page(
-            db, scope(key), term, state, int(args.get("page", ["1"])[0]), sort
+            db, scope(key), term, state, int(args.get("page", ["1"])[0]), sort, bucket
         )
         result["analytics"] = dashboard_stats(scope(key))
     return dict(
@@ -538,6 +539,7 @@ def detail_view(c):
         voice_eligible=c["state"] in ("waiting", "active", "ops", "human"),
         voice_called=bool(c.get("voice_called")),
         voice_queued=bool(c.get("voice_queued")),
+        reminded=bool(c.get("reminded")),
     )
     return info
 

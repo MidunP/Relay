@@ -27,9 +27,9 @@ def setup(db):
         db.execute(
             "CREATE INDEX IF NOT EXISTS contact_idx ON chats(json_extract(data,'$.contact'))"
         )
-        # Backfill missing rows and pre-analytics summaries on upgrade.
+        # Backfill missing rows and pre-v2 summaries on upgrade.
         for (data,) in db.execute(
-            "SELECT data FROM chats WHERE NOT EXISTS (SELECT 1 FROM queue WHERE queue.id=chats.id AND json_extract(summary,'$.opened') IS NOT NULL) ORDER BY chats.rowid"
+            "SELECT data FROM chats WHERE NOT EXISTS (SELECT 1 FROM queue WHERE queue.id=chats.id AND json_extract(summary,'$.attempt') IS NOT NULL) ORDER BY chats.rowid"
         ):
             update(db, json.loads(data))
 
@@ -54,6 +54,10 @@ def update(db, c):
         for k in ("id", "awb", "brand", "state", "reason", "action", "live", "lang")
         if k in c
     }
+    summary["city"] = c.get("city") or ""
+    summary["attempt"] = (c.get("incident") or {}).get("attempt") or 1
+    summary["reminded"] = bool(c.get("reminded"))
+    summary["voice_queued"] = bool(c.get("voice_queued"))
     summary["updated"] = events[-1][0]
     summary["opened"] = started
     reminder = (
@@ -65,7 +69,7 @@ def update(db, c):
         c["id"],
         c["scope"],
         c["state"],
-        (c["brand"] + " " + c["awb"]).casefold(),
+        (c["brand"] + " " + c["awb"] + " " + (c.get("city") or "")).casefold(),
         any(e[1] == "agent" for e in events),
         resolved and c.get("action") in ("reattempt", "address_update"),
         minutes,
@@ -82,11 +86,39 @@ def update(db, c):
     )
 
 
-def page(db, scope, term, state, number, sort="priority"):
-    count, contacts, rescued, resolved = db.execute(
-        "SELECT count(*),total(contacted),total(rescued),count(minutes) FROM queue WHERE scope=?",
+BUCKET_SQL = {
+    "needs": "state IN ('ops','review','human')",
+    "waiting": "state='waiting'",
+    "in_chat": "state IN ('active','payment_pending')",
+    "rescued": "state='resolved' AND rescued=1",
+    "closed": "(state IN ('blocked','closed') OR (state='resolved' AND rescued=0))",
+}
+
+
+def page(db, scope, term, state, number, sort="priority", bucket=""):
+    row = db.execute(
+        """SELECT
+            count(*),
+            total(contacted),
+            total(rescued),
+            count(minutes),
+            coalesce(sum(CASE WHEN state IN ('ops','review','human') THEN 1 ELSE 0 END), 0),
+            coalesce(sum(CASE WHEN state='waiting' THEN 1 ELSE 0 END), 0),
+            coalesce(sum(CASE WHEN state IN ('active','payment_pending') THEN 1 ELSE 0 END), 0),
+            coalesce(sum(CASE WHEN state='resolved' AND rescued=1 THEN 1 ELSE 0 END), 0),
+            coalesce(sum(CASE WHEN state IN ('blocked','closed') OR (state='resolved' AND rescued=0) THEN 1 ELSE 0 END), 0)
+        FROM queue WHERE scope=?""",
         (scope,),
     ).fetchone()
+    count, contacts, rescued, resolved, b_needs, b_waiting, b_chat, b_rescued, b_closed = row
+    buckets = dict(
+        all=int(count),
+        needs=int(b_needs),
+        waiting=int(b_waiting),
+        in_chat=int(b_chat),
+        rescued=int(b_rescued),
+        closed=int(b_closed),
+    )
     median = None
     if resolved:
         # Fetch only the middle one or two values from an ordered index.
@@ -100,13 +132,15 @@ def page(db, scope, term, state, number, sort="priority"):
     )
     where = "scope=?"
     params = [scope]
+    if bucket in BUCKET_SQL:
+        where += " AND " + BUCKET_SQL[bucket]
     if state:
         where += " AND state=?"
         params.append(state)
     if term:
         where += " AND instr(searchable,?)>0"
         params.append(term)
-    if state or term:
+    if bucket in BUCKET_SQL or state or term:
         count = db.execute(
             "SELECT count(*) FROM queue WHERE " + where, params
         ).fetchone()[0]
@@ -118,8 +152,10 @@ def page(db, scope, term, state, number, sort="priority"):
     }.get(
         sort,
         "CASE state WHEN 'ops' THEN 0 WHEN 'review' THEN 0 WHEN 'human' THEN 1 "
-        "WHEN 'active' THEN 2 WHEN 'waiting' THEN 3 WHEN 'payment_pending' THEN 4 "
-        "ELSE 5 END ASC, json_extract(summary,'$.updated') DESC, rowid ASC",
+        "WHEN 'waiting' THEN 2 WHEN 'active' THEN 3 WHEN 'payment_pending' THEN 4 "
+        "ELSE 5 END ASC, "
+        "CASE WHEN state='waiting' THEN json_extract(summary,'$.opened') END ASC, "
+        "json_extract(summary,'$.updated') DESC, rowid ASC",
     )
     result = db.execute(
         "SELECT summary FROM queue WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
@@ -131,4 +167,5 @@ def page(db, scope, term, state, number, sort="priority"):
         pages=pages,
         total=count,
         metrics=metrics,
+        buckets=buckets,
     )
